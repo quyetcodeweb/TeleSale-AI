@@ -1,35 +1,39 @@
-services:
-  - type: web
-    name: telesales-ai-pilot
-    runtime: node
-    plan: free
-    region: singapore
-    autoDeployTrigger: "off"
-    buildCommand: bash scripts/render-build.sh
-    startCommand: cd apps/api && node dist/main.js
-    healthCheckPath: /api/v1/ready
-    envVars:
-      - key: SKIP_INSTALL_DEPS
-        value: "true"
-      - key: NODE_VERSION
-        value: "24.24.0"
-      - key: NEXT_TELEMETRY_DISABLED
-        value: "1"
-      - key: CHECKPOINT_DISABLE
-        value: "1"
-      - key: DEPLOY_TARGET
-        value: render
-      - key: DATABASE_URL
-        sync: false
-      - key: LIVE_DATA_ENABLED
-        value: "false"
-      - key: AI_ENABLED
-        value: "false"
-      - key: PUBLIC_LEADS_ENABLED
-        value: "false"
-      - key: PUBLISHING_ENABLED
-        value: "false"
-      - key: SOCIAL_API_ENABLED
-        value: "false"
-      - key: GOOGLE_MAPS_ENABLED
-        value: "false"
+projects:
+  - name: telesales-ai
+    environments:
+      - name: Production
+        services:
+          - type: web
+            name: telesales-ai-pilot
+            runtime: node
+            plan: free
+            region: singapore
+            autoDeployTrigger: "off"
+            buildCommand: bash scripts/render-build.sh
+            startCommand: cd apps/api && node dist/main.js
+            healthCheckPath: /api/v1/ready
+            envVars:
+              - key: SKIP_INSTALL_DEPS
+                value: "true"
+              - key: NODE_VERSION
+                value: "24.24.0"
+              - key: NEXT_TELEMETRY_DISABLED
+                value: "1"
+              - key: CHECKPOINT_DISABLE
+                value: "1"
+              - key: DEPLOY_TARGET
+                value: render
+              - key: DATABASE_URL
+                sync: false
+              - key: LIVE_DATA_ENABLED
+                value: "false"
+              - key: AI_ENABLED
+                value: "false"
+              - key: PUBLIC_LEADS_ENABLED
+                value: "false"
+              - key: PUBLISHING_ENABLED
+                value: "false"
+              - key: SOCIAL_API_ENABLED
+                value: "false"
+              - key: GOOGLE_MAPS_ENABLED
+                value: "false"

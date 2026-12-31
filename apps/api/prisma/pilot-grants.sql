@@ -1,0 +1,20 @@
+-- Execute after Prisma migrate deploy using the same migration role.
+BEGIN;
+SET LOCAL search_path = telesales,extensions;
+REVOKE ALL ON ALL TABLES IN SCHEMA telesales FROM PUBLIC;
+DO $grants$
+DECLARE api_role text;
+BEGIN
+ FOREACH api_role IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+  IF EXISTS(SELECT FROM pg_roles WHERE rolname=api_role) THEN
+    EXECUTE format('REVOKE ALL ON SCHEMA telesales FROM %I',api_role);
+    EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA telesales FROM %I',api_role);
+  END IF;
+ END LOOP;
+END
+$grants$;
+GRANT SELECT ON users TO ts_app;
+GRANT SELECT, INSERT, UPDATE ON sessions TO ts_app;
+GRANT SELECT, UPDATE (ai_daily_limit, publishing_enabled, updated_at) ON owner_settings TO ts_app;
+GRANT INSERT, SELECT ON audit_events TO ts_app;
+COMMIT;

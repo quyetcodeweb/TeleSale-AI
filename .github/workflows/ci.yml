@@ -1,0 +1,43 @@
+name: Foundation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      CHECKPOINT_DISABLE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: npm install --global pnpm@12.31.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @tsai/api generate
+      - run: node scripts/licenses.mjs
+      - run: pnpm check
+      - run: node scripts/check-export.mjs
+      - name: Disposable PostGIS and HTTP tests
+        run: |
+          set -euo pipefail
+          export POSTGRES_PASSWORD=$(openssl rand -hex 24)
+          role_password=$(openssl rand -hex 24)
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          echo "::add-mask::$role_password"
+          docker run --name db -d -e POSTGRES_PASSWORD -e POSTGRES_DB=ts_test -p 127.0.0.1:55483:5432 postgis/postgis:18-3.7
+          for i in {1..60}; do
+            docker exec db pg_isready -h 127.0.0.1 -U postgres -d ts_test && break
+            sleep 1
+          done
+          docker exec -i db psql -U postgres -d ts_test -v ON_ERROR_STOP=1 <<< "CREATE ROLE ts_app LOGIN PASSWORD '$role_password'"
+          export MIGRATION_URL="postgresql://postgres:$POSTGRES_PASSWORD@127.0.0.1:55483/ts_test"
+          export DATABASE_URL="postgresql://ts_app:$role_password@127.0.0.1:55483/ts_test"
+          export APP_ORIGIN=https://localhost:3443 TLS_KEY=unused TLS_CERT=unused
+          pnpm --filter @tsai/api migrate
+          pnpm --filter @tsai/api grant
+          pnpm --filter @tsai/api integration

@@ -1,0 +1,75 @@
+import type { components } from "@tsai/contracts";
+import { z } from "zod";
+
+export type Profile = components["schemas"]["Profile"];
+export type Credentials = components["schemas"]["LoginInput"];
+const profile = z.object({ loginName: z.string() });
+const challenge = z.object({ csrfToken: z.string() });
+export class ApiFailure extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+async function call(path: string, options: RequestInit = {}) {
+  const response = await fetch("/api/v1" + path, {
+    credentials: "same-origin",
+    cache: "no-store",
+    signal: AbortSignal.timeout(10000),
+    ...options,
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw new ApiFailure(
+      response.status,
+      error?.message ?? "Máy chủ chưa sẵn sàng.",
+    );
+  }
+  return response.status === 204 ? null : response.json();
+}
+export async function dashboard(): Promise<components["schemas"]["Demo"]> {
+  return z
+    .object({
+      leads: z.number(),
+      visits: z.number(),
+      pending: z.number(),
+      appointments: z.array(
+        z.object({
+          time: z.string(),
+          title: z.string(),
+          detail: z.string(),
+          done: z.boolean(),
+        }),
+      ),
+    })
+    .parse(await call("/dashboard"));
+}
+export async function current(): Promise<Profile | null> {
+  try {
+    return profile.parse(await call("/auth/me"));
+  } catch (error) {
+    if (error instanceof ApiFailure && error.status === 401) return null;
+    throw error;
+  }
+}
+async function write(path: string, body?: Credentials) {
+  const { csrfToken } = challenge.parse(await call("/auth/csrf"));
+  return call(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-csrf-token": csrfToken },
+    body: JSON.stringify(body ?? {}),
+  });
+}
+export async function signIn(input: Credentials) {
+  return profile.parse(await write("/auth/login", input));
+}
+export async function signOut() {
+  await write("/auth/logout");
+}
+export function feedback(error: unknown) {
+  return error instanceof ApiFailure
+    ? error.message
+    : "Chưa kết nối được máy chủ. Kiểm tra mạng và thử lại.";
+}

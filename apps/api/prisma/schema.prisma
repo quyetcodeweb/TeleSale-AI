@@ -1,0 +1,67 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum OwnerStatus {
+  ACTIVE
+  DISABLED
+}
+
+model User {
+  id           String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  loginName    String         @unique @map("login_name")
+  passwordHash String         @map("password_hash")
+  status       OwnerStatus    @default(ACTIVE)
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  settings     OwnerSettings?
+  sessions     Session[]
+
+  @@map("users")
+}
+
+model Session {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  tokenDigest String    @unique @map("token_digest")
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model OwnerSettings {
+  ownerId           String   @id @map("owner_id") @db.Uuid
+  owner             User     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  timezone          String   @default("Asia/Ho_Chi_Minh")
+  liveMode          Boolean  @default(false) @map("live_mode")
+  publishingEnabled Boolean  @default(false) @map("publishing_enabled")
+  aiDailyLimit      Int      @default(0) @map("ai_daily_limit")
+  retentionDays     Int?     @map("retention_days")
+  mapProvider       String   @default("MAPLIBRE") @map("map_provider")
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("owner_settings")
+}
+
+model AuditEvent {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String
+  outcome    String
+  requestId  String   @map("request_id") @db.Uuid
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+
+  @@index([actorId, occurredAt])
+  @@map("audit_events")
+}

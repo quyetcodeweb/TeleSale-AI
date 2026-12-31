@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="1000" viewBox="0 0 1600 1000" preserveAspectRatio="none">
+<defs>
+<linearGradient id="sky" x1=".3" x2=".6" y2="1"><stop stop-color="#eaf5ff"/><stop offset=".4" stop-color="#f1f7ff"/><stop offset=".85" stop-color="#b5d9ff"/><stop offset="1" stop-color="#b1bcff"/></linearGradient>
+<linearGradient id="water" x1="0" y1=".1" x2=".95" y2=".75"><stop stop-color="#95edff"/><stop offset=".17" stop-color="#4aabff"/><stop offset=".36" stop-color="#7b8aff"/><stop offset=".57" stop-color="#c7dcff"/><stop offset=".75" stop-color="#4095ff"/><stop offset="1" stop-color="#6258f5"/></linearGradient>
+<linearGradient id="front" x1=".16" x2=".68" y2="1"><stop stop-color="white" stop-opacity=".95"/><stop offset=".07" stop-color="#befaff"/><stop offset=".31" stop-color="#2489ff"/><stop offset=".64" stop-color="#4461f9"/><stop offset="1" stop-color="#9d9afa"/></linearGradient>
+<linearGradient id="back" x1=".72" y1="0" x2=".35" y2="1"><stop stop-color="#caecff"/><stop offset=".15" stop-color="#99acff"/><stop offset=".43" stop-color="#6594ff"/><stop offset=".68" stop-color="#afe5ff"/><stop offset="1" stop-color="white"/></linearGradient>
+<linearGradient id="lens" x2=".2" y2="1"><stop stop-color="#fff" stop-opacity=".97"/><stop offset=".2" stop-color="#f6ffff" stop-opacity=".41"/><stop offset=".78" stop-color="white" stop-opacity=".06"/><stop offset="1" stop-color="white" stop-opacity=".5"/></linearGradient>
+<radialGradient id="glow"><stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<filter id="blur" x="-25%" y="-60%" width="150%" height="220%"><feGaussianBlur stdDeviation="30"/></filter>
+<path id="line" d="M-10 444 C264 548 297 914 805 815S1303 262 1640 339" fill="none" stroke="#fff"/>
+</defs>
+<path fill="url(#sky)" d="M0 0H1600V1000H0Z"/>
+<ellipse cx="844" cy="374" rx="695" ry="636" fill="url(#glow)"/>
+<path d="M-6 227C293 361 382 869 894 747S1282 266 1610 179V1000H-6Z" fill="url(#back)" opacity=".43"/>
+<path d="M-6 242C253 290 420 880 865 781S1366 217 1610 214V1000H-6Z" fill="url(#lens)" stroke="white" opacity=".69"/>
+<path d="M-10 444 C264 548 297 914 805 815S1303 262 1640 339V1015H-10Z" fill="url(#water)"/>
+<path d="M-50 445Q210 572 306 747M1101 747Q1448 272 1657 391" fill="none" stroke="#6986ff" stroke-width="69" filter="url(#blur)"/>
+<use xlink:href="#line" stroke-width="3"/>
+<g opacity=".44"><use xlink:href="#line" y="9"/><use xlink:href="#line" y="16"/><use xlink:href="#line" y="27"/><use xlink:href="#line" y="42"/><use xlink:href="#line" y="60"/></g>
+<path d="M-15 350 C360 379 268 873 778 849 S1273 345 1611 496V1008H-15Z" fill="url(#front)" opacity=".81" stroke="#fff" stroke-width="3"/>
+<path d="M-20 480C318 514 316 953 893 800S1344 505 1615 452V1008H-20Z" fill="url(#lens)" stroke="#fff" opacity=".94" stroke-width="2"/>
+<path d="M-10 514C325 792 419 891 870 842S1301 380 1630 599L1620 1040H-10Z" fill="url(#back)" opacity=".78"/>
+<path d="M-35 761Q570 1040 1161 836T1680 820V1010H-35Z" fill="url(#lens)"/>
+<ellipse cx="813" cy="924" rx="673" ry="178" fill="url(#glow)" opacity=".8"/>
+</svg>

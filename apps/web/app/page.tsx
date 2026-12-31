@@ -1,0 +1,109 @@
+"use client";
+import { useEffect, useState } from "react";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { WifiOff, ShieldAlert } from "lucide-react";
+import { Login } from "@/components/login";
+import { Dashboard } from "@/components/dashboard";
+import { Button } from "@/components/ui/button";
+import { current } from "@/lib/api";
+
+function Session() {
+  const client = useQueryClient();
+  const [offline, setOffline] = useState(false);
+  const session = useQuery({
+    queryKey: ["session"],
+    queryFn: current,
+    retry: false,
+    networkMode: "always",
+    refetchOnWindowFocus: "always",
+    refetchInterval: 60000,
+  });
+  useEffect(() => {
+    function hide() {
+      client.removeQueries({ queryKey: ["dashboard"] });
+      client.setQueryData(["session"], null);
+      setOffline(true);
+    }
+    function refresh() {
+      setOffline(!navigator.onLine);
+      if (navigator.onLine)
+        void client.invalidateQueries({ queryKey: ["session"] });
+    }
+    function visibility() {
+      if (document.visibilityState === "visible") refresh();
+    }
+    if (!navigator.onLine) hide();
+    window.addEventListener("offline", hide);
+    window.addEventListener("online", refresh);
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", refresh);
+    document.addEventListener("visibilitychange", visibility);
+    if ("serviceWorker" in navigator && process.env.NODE_ENV === "production")
+      void navigator.serviceWorker
+        .register("/sw.js")
+        .catch(
+          () => (document.documentElement.dataset.offline = "unavailable"),
+        );
+    return () => {
+      window.removeEventListener("offline", hide);
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", refresh);
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, [client]);
+  if (offline || session.isError)
+    return (
+      <main
+        className="welcome grid place-items-center"
+        style={{ gridTemplateRows: "1fr" }}
+      >
+        <section className="login-panel glass text-center">
+          <div className="headset">
+            {offline ? <WifiOff /> : <ShieldAlert />}
+          </div>
+          <h1>{offline ? "Đang ngoại tuyến" : "Chưa kết nối được"}</h1>
+          <p className="login-lead">
+            Kết nối lại để mở không gian làm việc. Dữ liệu cá nhân không được
+            lưu trong bộ nhớ đệm.
+          </p>
+          <Button className="mb-4" onClick={() => window.location.reload()}>
+            Thử lại
+          </Button>
+        </section>
+      </main>
+    );
+  if (session.isPending)
+    return (
+      <main className="grid min-h-svh place-items-center">
+        <span
+          className="mark animate-pulse"
+          role="status"
+          aria-label="Đang kiểm tra phiên"
+        />
+      </main>
+    );
+  return session.data ? (
+    <Dashboard />
+  ) : (
+    <Login onSuccess={(profile) => client.setQueryData(["session"], profile)} />
+  );
+}
+export default function Home() {
+  const [client] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: { queries: { retry: false, gcTime: 0 } },
+      }),
+  );
+  return (
+    <QueryClientProvider client={client}>
+      <Session />
+    </QueryClientProvider>
+  );
+}

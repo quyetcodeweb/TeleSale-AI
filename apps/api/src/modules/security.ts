@@ -1,0 +1,86 @@
+import {
+  Injectable,
+  SetMetadata,
+  UnauthorizedException,
+  ForbiddenException,
+  HttpException,
+  createParamDecorator,
+  type ExecutionContext,
+  type CanActivate,
+} from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
+import { createHash, randomBytes } from "node:crypto";
+import { parse } from "cookie";
+import type { Request } from "express";
+import { Database } from "../db.js";
+import { runtime } from "../config.js";
+
+export const Public = () => SetMetadata("public", true);
+export const SESSION = "__Host-tsai";
+export const CSRF = "__Host-csrf";
+export const cookieOptions = {
+  path: "/",
+  secure: true,
+  httpOnly: true,
+  sameSite: "lax",
+} as const;
+export const token = () => randomBytes(32).toString("base64url");
+export const digest = (value: string) =>
+  createHash("sha256").update(value).digest("hex");
+export type Actor = { id: string; sessionId: string; loginName: string };
+export type Context = Request & { actor: Actor; requestId: string };
+export const Current = createParamDecorator(
+  (_: unknown, ctx: ExecutionContext) =>
+    ctx.switchToHttp().getRequest<Context>().actor,
+);
+
+@Injectable()
+export class SecurityGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly db: Database,
+  ) {}
+  private windowStart = Date.now();
+  private count = 0;
+  private logins = 0;
+  async canActivate(ctx: ExecutionContext) {
+    const req = ctx.switchToHttp().getRequest<Context>();
+    const cookies = parse(req.headers.cookie ?? "");
+    if (Date.now() - this.windowStart >= 60000) {
+      this.windowStart = Date.now();
+      this.count = 0;
+      this.logins = 0;
+    }
+    if (++this.count > 240) throw new HttpException("rate", 429);
+    if (!this.reflector.get<boolean>("public", ctx.getHandler())) {
+      const raw = cookies[SESSION];
+      if (!raw) throw new UnauthorizedException();
+      const session = await this.db.client.session.findUnique({
+        where: { tokenDigest: digest(raw) },
+        include: { user: { select: { status: true, loginName: true } } },
+      });
+      if (
+        !session ||
+        session.revokedAt ||
+        session.expiresAt <= new Date() ||
+        session.user.status !== "ACTIVE"
+      )
+        throw new UnauthorizedException();
+      req.actor = {
+        id: session.userId,
+        sessionId: session.id,
+        loginName: session.user.loginName,
+      };
+    }
+    if (!["GET", "HEAD"].includes(req.method)) {
+      if (
+        req.headers.origin !== runtime().APP_ORIGIN ||
+        !cookies[CSRF] ||
+        cookies[CSRF] !== req.headers["x-csrf-token"]
+      )
+        throw new ForbiddenException();
+      if (!req.actor && ++this.logins > 5) throw new HttpException("rate", 429);
+    }
+    return true;
+  }
+}

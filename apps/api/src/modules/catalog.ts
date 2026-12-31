@@ -12,6 +12,7 @@ import {
 import { ApiCookieAuth, ApiProperty } from "@nestjs/swagger";
 import {
   IsEnum,
+  IsOptional,
   IsIn,
   IsBoolean,
   Matches,
@@ -50,6 +51,10 @@ class Verification {
   sourceUrl!: string;
 }
 class OfferInput extends Verification {
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsBoolean()
+  publicSafe?: boolean;
   @ApiProperty() @IsInt() @Min(0) @Max(2000000000) priceVnd!: number;
   @ApiProperty() @IsInt() @Min(0) @Max(2000000000) setupFeeVnd!: number;
   @ApiProperty() @IsISO8601({ strict: true }) validFrom!: string;
@@ -82,6 +87,7 @@ function terms(d: OfferInput) {
   return {
     validFrom,
     validTo,
+    publicSafe: d.verified && d.publicSafe === true,
     priceVnd: d.priceVnd,
     setupFeeVnd: d.setupFeeVnd,
     regionScope: d.regionScope,

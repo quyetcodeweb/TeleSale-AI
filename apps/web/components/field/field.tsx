@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   LocateFixed,
   Plus,
@@ -43,7 +43,27 @@ export function Field({ sync, convert, exit }: Props) {
   const [details, inspect] = useState("");
   const open = useCallback((id: string) => inspect(id), []);
   const [offlineHint, hint] = useState(false);
+  const [fix, setFix] = useState<string>();
+  const request = useRef(0);
+  useEffect(() => {
+    function clear() {
+      request.current++;
+      setFix(undefined);
+    }
+    document.addEventListener("visibilitychange", clear);
+    return () => {
+      clear();
+      document.removeEventListener("visibilitychange", clear);
+    };
+  }, []);
+  useEffect(() => {
+    if (!fix) return;
+    const timer = setTimeout(() => setFix(undefined), 60000);
+    return () => clearTimeout(timer);
+  }, [fix]);
   function locate() {
+    const token = ++request.current;
+    setFix(undefined);
     if (!navigator.geolocation) {
       notify("Thiết bị không hỗ trợ GPS. Chạm sơ đồ để đặt ghim.");
       return;
@@ -51,13 +71,21 @@ export function Field({ sync, convert, exit }: Props) {
     notify("Đang kiểm tra độ chính xác…");
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
-        const accuracyM = Math.min(100000, Math.round(coords.accuracy));
-        pick({ ...middle, positionSource: "GPS", accuracyM });
-        notify(
-          "GPS ±" + accuracyM + " m. Chỉ dùng điểm mẫu, không lưu vị trí thật.",
+        if (token !== request.current || document.hidden) return;
+        setFix(
+          coords.latitude.toFixed(6) +
+            ", " +
+            coords.longitude.toFixed(6) +
+            " · ±" +
+            Math.ceil(coords.accuracy) +
+            " m",
         );
+        notify("Ghim khảo sát mẫu giữ nguyên. Chạm sơ đồ để đổi ghim.");
       },
-      () => notify("Không lấy được GPS. Chạm sơ đồ để đặt ghim thủ công."),
+      () => {
+        if (token === request.current)
+          notify("Không lấy được GPS. Chạm sơ đồ để đặt ghim thủ công.");
+      },
       { enableHighAccuracy: true, timeout: 9000, maximumAge: 0 },
     );
   }
@@ -204,11 +232,23 @@ export function Field({ sync, convert, exit }: Props) {
           {notice ||
             "Chạm để đặt ghim hoặc kéo ghim màu xanh. Chỉ dùng điểm mẫu."}
         </p>
+        {fix && (
+          <div role="status" className="gps-fix">
+            <b>Vị trí máy · chỉ hiện 60 giây</b>
+            <p>{fix}</p>
+            <small>
+              Không lưu và không gửi tọa độ. Bản đồ chỉ hiển thị khu mẫu.
+            </small>
+            <button className="clear-field" onClick={() => setFix(undefined)}>
+              Ẩn vị trí
+            </button>
+          </div>
+        )}
         {offlineHint && osm && <p>Chỉ tải ô bản đồ đang xem khi có mạng.</p>}
         <div className="sales-actions">
           <Button variant="soft" onClick={locate}>
             <LocateFixed size={17} />
-            Thử GPS
+            Xem GPS
           </Button>
           <Button onClick={() => setForm({})}>
             <Plus size={17} />

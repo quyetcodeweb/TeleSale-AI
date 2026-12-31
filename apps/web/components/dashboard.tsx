@@ -34,6 +34,7 @@ import { Customers } from "./sales/customers";
 import { Catalog } from "./sales/catalog";
 import { Report } from "./sales/report";
 import { TaskActions } from "./sales/forms";
+import { Marketing, Inbox } from "./marketing/studio";
 import { Field } from "./field/field";
 import { useFieldSync } from "@/lib/field-sync";
 import { lockField } from "@/lib/field";
@@ -50,9 +51,6 @@ const nav = [
   { title: "Cài đặt", icon: Settings },
 ];
 const details: Record<string, string> = {
-  Marketing:
-    "Hồ sơ kênh, soạn nội dung và duyệt bài thủ công sẽ có ở M4. Ứng dụng chưa kết nối mạng xã hội.",
-  "Hộp thư": "Ghi chú hội thoại được phép và nhắc trả lời sẽ có ở M4.",
   "Landing / QR": "Trang tư vấn và QR theo chiến dịch sẽ có ở M6.",
 };
 export function Dashboard() {
@@ -62,9 +60,15 @@ export function Dashboard() {
   const [start, setStart] = useState("");
   function navigate(title: string, initial = "") {
     if (
-      ["Hôm nay", "Khách hàng", "Kho kiến thức", "KPI", "Bản đồ"].includes(
-        title,
-      )
+      [
+        "Hôm nay",
+        "Khách hàng",
+        "Kho kiến thức",
+        "KPI",
+        "Bản đồ",
+        "Marketing",
+        "Hộp thư",
+      ].includes(title)
     ) {
       setSheet("");
       show(title);
@@ -147,7 +151,8 @@ export function Dashboard() {
       key={title}
       aria-current={
         title === screen ||
-        (title === "Thêm" && ["Kho kiến thức", "KPI"].includes(screen))
+        (title === "Thêm" &&
+          ["Kho kiến thức", "KPI", "Hộp thư"].includes(screen))
           ? "page"
           : undefined
       }
@@ -212,6 +217,10 @@ export function Dashboard() {
             sync={sync}
             convert={(id) => navigate("Khách hàng", "visit/" + id)}
           />
+        ) : screen === "Marketing" ? (
+          <Marketing />
+        ) : screen === "Hộp thư" ? (
+          <Inbox />
         ) : screen === "Kho kiến thức" ? (
           <Catalog />
         ) : screen === "KPI" ? (

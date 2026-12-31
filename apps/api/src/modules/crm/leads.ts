@@ -141,6 +141,10 @@ export async function actionable(tx: Tx, ownerId: string, id: string) {
   return row;
 }
 async function closeTasks(tx: Tx, ownerId: string, leadId: string) {
+  await tx.inboxTask.updateMany({
+    where: { ownerId, status: "OPEN", leadId },
+    data: { status: "CANCELLED", version: bump },
+  });
   await tx.followUp.updateMany({
     where: { ownerId, leadId, status: "OPEN" },
     data: { status: "CANCELLED", version: bump },

@@ -1,3 +1,18 @@
+.gps-fix {
+  display: grid;
+  gap: 4px;
+  border-radius: 18px;
+  background: var(--frost);
+  padding: 12px;
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+.gps-fix p {
+  font-variant-numeric: tabular-nums;
+}
+.gps-fix button {
+  justify-self: start;
+}
 .offline-field {
   max-width: 860px;
   margin: auto;

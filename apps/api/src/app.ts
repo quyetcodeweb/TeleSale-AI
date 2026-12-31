@@ -15,6 +15,7 @@ import type { Response, NextFunction } from "express";
 import helmet from "helmet";
 import { DashboardModule } from "./modules/dashboard.js";
 import { SalesModule } from "./modules/sales.js";
+import { MarketingModule } from "./modules/marketing/module.js";
 import { FieldModule } from "./modules/field/controller.js";
 import { sameWifi, runtime } from "./config.js";
 import { DatabaseModule } from "./db.js";
@@ -61,6 +62,7 @@ class ErrorFilter implements ExceptionFilter {
     DashboardModule,
     SalesModule,
     FieldModule,
+    MarketingModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: SecurityGuard }],
 })

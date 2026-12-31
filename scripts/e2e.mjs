@@ -62,6 +62,14 @@ try {
       const page = await context.newPage();
       page.setDefaultTimeout(8000);
       const errors = [];
+      page.on("response", (r) => {
+        if ([400, 403, 409, 429].includes(r.status()) || r.status() >= 500) {
+          const reason =
+            r.status() + " " + new URL(r.url()).pathname.split("/")[3];
+          console.log(engine.name(), "API error", reason);
+          if (r.status() === 429 || r.status() >= 500) errors.push(reason);
+        }
+      });
       page.on("pageerror", (e) => errors.push(e.message));
       page.on("console", (m) => {
         if (
@@ -72,6 +80,12 @@ try {
           console.log(m.text().slice(0, 160));
       });
       await context.route("**/*", (route) => {
+        if (
+          /-33\.123456|77\.654321/.test(
+            route.request().url() + (route.request().postData() ?? ""),
+          )
+        )
+          errors.push("GPS sent");
         if (new URL(route.request().url()).origin !== origin) {
           errors.push("External request");
           return route.abort();
@@ -183,7 +197,7 @@ try {
       await expect(page.getByText("Đã kiểm tra đồng bộ")).toBeVisible({
         timeout: 20000,
       });
-      await click("Thử GPS");
+      await click("Xem GPS");
       await expect(page.locator(".terrain .hint").first()).toContainText(
         /Không lấy được GPS|không hỗ trợ GPS/i,
         { timeout: 12000 },
@@ -212,21 +226,19 @@ try {
               success({
                 coords: {
                   accuracy: 13.2,
-                  get latitude() {
-                    throw Error("Unexpected latitude access");
-                  },
-                  get longitude() {
-                    throw Error("Unexpected longitude access");
-                  },
+                  latitude: -33.123456,
+                  longitude: 77.654321,
                 },
               }),
           },
         });
       });
-      await click("Thử GPS");
-      await expect(page.locator(".terrain .hint").first()).toContainText(
-        "GPS ±13 m",
+      await click("Xem GPS");
+      await expect(page.locator(".gps-fix")).toContainText(
+        "-33.123456, 77.654321 · ±14 m",
       );
+      await click("Ẩn vị trí");
+      await expect(page.locator(".gps-fix")).toHaveCount(0);
       const existing = await page
         .locator(".terrain select option")
         .allTextContents();
@@ -264,6 +276,26 @@ try {
           }),
         ).toBeVisible();
       }
+      const localSafe = await page.evaluate(async () => {
+        const db = await new Promise((ok, fail) => {
+          const req = indexedDB.open("tsai-pilot-field-v1");
+          req.onsuccess = () => ok(req.result);
+          req.onerror = fail;
+        });
+        const rows = await Promise.all(
+          Array.from(db.objectStoreNames).map(
+            (name) =>
+              new Promise((ok, fail) => {
+                const req = db.transaction(name).objectStore(name).getAll();
+                req.onsuccess = () => ok(req.result);
+                req.onerror = fail;
+              }),
+          ),
+        );
+        db.close();
+        return !/-33\.123456|77\.654321/.test(JSON.stringify(rows));
+      });
+      assert.ok(localSafe);
       await snap("field-queue");
       if (gl2) await expect(page.locator(".maplibregl-canvas")).toBeVisible();
       await page.reload();
@@ -306,8 +338,8 @@ try {
             houses.length !== 20 ||
             house.lat !== 10.78 ||
             house.lng !== 106.7 ||
-            house.accuracyM !== 13 ||
-            house.positionSource !== "GPS"
+            house.accuracyM != null ||
+            house.positionSource !== "MANUAL"
           )
             throw Error("Unexpected survey data");
           const v = house.visits[0];
@@ -351,6 +383,93 @@ try {
         engine.name(),
         "PASS version conflict and explicit resolution",
       );
+      await click("Marketing");
+      await click("Kênh");
+      await click("Thêm kênh");
+      await dialog.locator("[name=code]").fill(code);
+      await save();
+      await expect(
+        page.getByText("Kênh " + code, { exact: true }),
+      ).toBeVisible();
+      await click("Ảnh");
+      await click("Thêm ảnh");
+      await dialog
+        .locator("input[type=file]")
+        .setInputFiles("apps/web/public/icon-192.png");
+      await dialog.locator("input[name=rights]").check();
+      await dialog.locator("input[name=public]").check();
+      const imageResponse = page.waitForResponse(
+        (r) =>
+          r.url().endsWith("/api/v1/media") && r.request().method() === "POST",
+      );
+      await save();
+      await click("Bài viết");
+      if (await button("Bật thử thủ công").count()) {
+        page.once("dialog", (prompt) => prompt.accept());
+        await click("Bật thử thủ công");
+        await expect(button("Khóa bàn giao")).toBeVisible();
+      }
+      await click("Soạn bài");
+      const option = dialog
+        .locator("[name=account] option")
+        .filter({ hasText: code });
+      await dialog
+        .locator("[name=account]")
+        .selectOption(await option.getAttribute("value"));
+      await dialog
+        .getByLabel("Ảnh công khai")
+        .selectOption((await (await imageResponse).json()).id);
+      await click("Viết từ mẫu");
+      await expect(dialog.locator("textarea")).toHaveValue(/Wi-Fi/);
+      await snap("marketing-compose");
+      await save();
+      const publication = page
+        .locator(".studio .sale-row")
+        .filter({ hasText: "Kênh " + code })
+        .first();
+      await expect(publication).toContainText("Bản nháp");
+      await publication.click();
+      await click("Đưa vào chờ duyệt");
+      await expect(dialog).toHaveCount(0);
+      await expect(publication).toContainText("Chờ duyệt");
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await snap("marketing");
+      await publication.click();
+      await expect(dialog.getByAltText("Ảnh mẫu đính kèm")).toBeVisible();
+      await expect(button("Duyệt bản này")).toBeDisabled();
+      await dialog.locator("[type=checkbox]").check();
+      await click("Duyệt bản này");
+      await expect(dialog).toHaveCount(0);
+      await publication.click();
+      await click("Nhận bài để đăng thủ công");
+      await expect(dialog).toHaveCount(0);
+      await expect(publication).toContainText("Chờ xác nhận");
+      await publication.click();
+      await page.evaluate(() =>
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value: {
+            write: async (items) => {
+              await items[0].getType("text/plain");
+            },
+            writeText: async () => {},
+          },
+        }),
+      );
+      await click("Sao chép");
+      await expect(dialog.getByRole("status")).toContainText("Đã sao chép");
+      await expect(button("Xác nhận thủ công")).toBeDisabled();
+      await dialog.locator("[type=checkbox]").check();
+      await click("Xác nhận thủ công");
+      await expect(dialog).toHaveCount(0);
+      await expect(publication).toContainText("Đã xác nhận");
+      await click("Thêm");
+      await click("Hộp thư");
+      await expect(page.locator(".studio")).toContainText("Nhắc trả lời");
+      console.log(
+        engine.name(),
+        "PASS manual channel, template, approval, handoff, copy, explicit confirmation and inbox",
+      );
       await click("Hôm nay");
       const meeting = page
         .locator(".meeting")
@@ -378,7 +497,17 @@ try {
       await meeting.click();
       await click("Xem cơ hội");
       await click("Quay lại");
-      await page.getByRole("searchbox").fill(code);
+      await page
+        .getByRole("searchbox")
+        .fill(code)
+        .catch(async (e) => {
+          console.log(
+            "CRM state",
+            await page.locator("h1").allTextContents(),
+            await page.locator("[role=alert]").allTextContents(),
+          );
+          throw e;
+        });
       await page
         .locator(".sale-row")
         .filter({ hasText: "Khách mẫu " + code })

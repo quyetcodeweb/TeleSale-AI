@@ -175,6 +175,7 @@ export function Catalog() {
               o ? "/offers/" + o.id : "/products/" + p.id + "/offers",
               {
                 baseVersion: o?.version,
+                publicSafe: !!f("publicSafe"),
                 priceVnd: Number(f("price")),
                 setupFeeVnd: Number(f("fee")),
                 terms: f("terms"),
@@ -231,6 +232,11 @@ export function Catalog() {
               defaultValue={localTime(o ? Date.parse(o.validFrom) : Date.now())}
             />
           </label>
+          <Tick
+            name="publicSafe"
+            title="Cho phép dùng ưu đãi mẫu đã xác minh trong bài viết"
+            checked={!!o?.publicSafe}
+          />
           <Verify item={o} until={o?.validTo} />
         </Form>
       )}

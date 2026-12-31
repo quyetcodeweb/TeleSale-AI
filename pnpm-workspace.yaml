@@ -4,6 +4,7 @@ packages:
 strictPeerDependencies: true
 allowBuilds:
   sharp: false
+  protobufjs: false
   unrs-resolver: false
   '@nestjs/core': false
   argon2: false

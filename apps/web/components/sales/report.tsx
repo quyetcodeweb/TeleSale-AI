@@ -56,6 +56,7 @@ export function Report() {
             <h2>Kết quả trong kỳ</h2>
             {Object.entries({
               "Cơ hội mới": data.leads,
+              "Bài đã xác nhận thủ công": data.published,
               "Đã lắp đặt": data.installed,
               "Lượt ghé": data.visits,
               "Điểm đã tiếp cận": data.reached,

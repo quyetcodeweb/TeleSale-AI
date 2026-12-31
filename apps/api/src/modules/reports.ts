@@ -42,7 +42,7 @@ export class ReportsController {
     const { from, to, start, end, cutoff } = period(q);
     const ownerId = r.actor.id,
       span = { gte: start, lt: end };
-    const [visits, reached, cohort, installed, done] =
+    const [visits, reached, cohort, installed, done, published] =
       await this.db.client.$transaction(
         [
           this.db.client.fieldVisit.count({
@@ -88,6 +88,14 @@ export class ReportsController {
               lead: { deletedAt: null },
             },
           }),
+          this.db.client.publication.count({
+            where: {
+              ownerId,
+              state: "PUBLISHED",
+              confirmedAt: span,
+              confirmationSource: "OWNER",
+            },
+          }),
         ],
         { isolationLevel: "RepeatableRead" },
       );
@@ -103,6 +111,7 @@ export class ReportsController {
       conversion: cohort.length ? converted / cohort.length : null,
       installed,
       done,
+      published,
       sources: Object.values(LeadSource).map((source) => ({
         source,
         total: cohort.filter((l) => l.sourceType === source).length,

@@ -1,0 +1,208 @@
+.studio-banner {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 30px;
+  padding: 24px;
+  color: white;
+  background:
+    radial-gradient(ellipse at 100% 88%, #65e2f3 0%, transparent 55%),
+    linear-gradient(115deg, #142e82, #2559de 62%, #668dff);
+  box-shadow: 0 18px 46px #1b50bc28;
+}
+.studio-banner h2 {
+  font-size: clamp(21px, 4vw, 32px);
+  font-weight: 850;
+  margin: 10px 0 4px;
+  line-height: 1.22;
+}
+.studio-banner p,
+.studio-banner h2 {
+  max-width: 70%;
+  color: white;
+}
+.studio-badge,
+.studio-control b {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 800;
+}
+.studio-badge {
+  font-size: 13px;
+  opacity: 0.94;
+}
+.studio-banner button {
+  margin-top: 16px;
+  background: white;
+  color: var(--blue-700);
+  box-shadow: var(--shadow);
+}
+.studio-art {
+  position: absolute;
+  right: 14%;
+  top: 23%;
+  width: 90px;
+  height: 110px;
+  z-index: -1;
+  transform: rotate(12deg);
+}
+.studio-art div {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  gap: 7px;
+  align-content: center;
+  padding: 16px;
+  border-radius: 21px;
+  border: 1px solid #fff9;
+  background: linear-gradient(124deg, #ffffffd9, #ffffff4d);
+  box-shadow:
+    0 15px 30px #12359044,
+    inset 2px 2px 5px #fffb;
+  color: var(--blue-700);
+  backdrop-filter: blur(9px);
+}
+.studio-art div:first-child {
+  transform: translate(-18%, 5%) rotate(-27deg);
+  background: linear-gradient(132deg, #acfff5, #54aaff);
+}
+.studio-art i {
+  height: 4px;
+  border-radius: 8px;
+  background: var(--blue-500);
+  opacity: 0.65;
+}
+.studio-art i:last-child {
+  width: 60%;
+}
+.studio-tabs {
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  border: 1px solid white;
+  background: var(--glass-bg);
+  border-radius: 32px;
+  box-shadow: var(--shadow);
+}
+.studio-tabs button {
+  flex: 1 0 auto;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--secondary);
+  font-weight: 790;
+  border-radius: 26px;
+}
+.studio-tabs button[aria-pressed="true"] {
+  color: white;
+  background: var(--button-bg);
+  box-shadow: 0 4px 10px #2255cc35;
+}
+.studio-body {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.studio-body h2 {
+  font-size: 18px;
+  font-weight: 820;
+}
+.studio-body select {
+  background: var(--frost);
+  font-size: 16px;
+  min-height: 44px;
+  border-radius: 18px;
+  padding: 8px;
+}
+.studio-line,
+.studio-control {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.studio-line .sale-row {
+  min-width: 0;
+}
+.studio-control {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.studio-control div {
+  flex: 1 1 225px;
+}
+.studio-control p {
+  margin-top: 6px;
+}
+.studio-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: 22px 12px;
+}
+.studio-empty svg {
+  color: var(--primary);
+}
+.post-line {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 14px;
+  margin-top: 4px;
+}
+.studio em.confirmed {
+  background: #dcfbef;
+  color: var(--mint);
+}
+.preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  border-radius: 20px;
+  background: var(--frost);
+  padding: 16px;
+}
+.review-copy {
+  overflow-wrap: anywhere;
+}
+.review-copy fieldset {
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .studio-art {
+    right: 6%;
+    transform: scale(0.72) rotate(12deg);
+  }
+  .studio-banner {
+    padding: 20px;
+  }
+  .studio-tabs button {
+    font-size: 13px;
+    letter-spacing: -0.25px;
+  }
+  .studio .box {
+    padding: 16px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .studio-body {
+    animation: studio-in 0.28s var(--ease);
+  }
+  .studio-art {
+    transition: translate 0.45s var(--ease);
+  }
+  .studio-banner:focus-within .studio-art {
+    translate: 0 -5px;
+  }
+  @keyframes studio-in {
+    from {
+      opacity: 0.3;
+      transform: translateY(5px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}

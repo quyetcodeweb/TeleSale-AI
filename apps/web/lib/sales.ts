@@ -98,6 +98,7 @@ const detail = lead.extend({
   sales: z.array(z.object({ priceVnd: z.number(), status: z.string() })),
 });
 const offer = entity.extend({
+  publicSafe: z.boolean(),
   priceVnd: z.number(),
   setupFeeVnd: z.number(),
   terms: z.string(),
@@ -126,6 +127,7 @@ const report = z.object({
   installed: z.number(),
   visits: z.number(),
   reached: z.number(),
+  published: z.number(),
   done: z.number(),
   converted: z.number(),
   conversion: z.number().nullable(),
@@ -157,7 +159,7 @@ export type Product = z.infer<typeof product>;
 export type Offer = z.infer<typeof offer>;
 export type Article = z.infer<typeof article>;
 
-async function list<T extends { id: string }>(
+export async function list<T extends { id: string }>(
   path: string,
   schema: z.ZodType<T>,
 ) {
@@ -211,7 +213,7 @@ export function useReport(from: string, to: string) {
     enabled: !!from && !!to,
   });
 }
-export function useSave() {
+export function useSave(publicationsOnly = false) {
   const client = useQueryClient();
   return useMutation({
     retry: false,
@@ -219,9 +221,10 @@ export function useSave() {
     mutationFn: (fn: () => Promise<unknown>) => fn(),
     onSuccess: async () => {
       await Promise.all(
-        ["sales", "dashboard"].map((key) =>
-          client.invalidateQueries({ queryKey: [key] }),
-        ),
+        [
+          publicationsOnly ? ["sales", "publications"] : ["sales"],
+          ["dashboard"],
+        ].map((queryKey) => client.invalidateQueries({ queryKey })),
       );
     },
     onError: () => {

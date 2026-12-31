@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { checkMarketing } from "./marketing-check.js";
 import { checkField } from "./field-check.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -110,6 +111,14 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
     "products",
     "knowledge",
     "reports/summary",
+    "social-accounts",
+    "social-groups",
+    "campaigns",
+    "posts",
+    "publications",
+    "inbox/tasks",
+    "ai/usage",
+    "media",
   ])
     await api.get("/api/v1/" + endpoint).expect(401);
   const phone =
@@ -274,6 +283,16 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
       .send({})
       .expect(200);
   await checkField(crm);
+  await checkMarketing(crm);
+  await assert.rejects(
+    db.$executeRaw`UPDATE post_versions SET version_no=2 WHERE false`,
+  );
+  await assert.rejects(
+    db.$executeRaw`UPDATE approvals SET version_hash='bad' WHERE false`,
+  );
+  await assert.rejects(
+    db.$executeRaw`DELETE FROM publish_attempts WHERE false`,
+  );
   await post(auth + "logout", csrf, first).expect(204);
   const denied = (cookie: string) =>
     api.get(settings).set("Cookie", cookie).expect(401);

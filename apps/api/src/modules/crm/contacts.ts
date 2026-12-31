@@ -112,6 +112,10 @@ export async function usable(tx: Tx, ownerId: string, id: string) {
   return contact;
 }
 async function cancelFor(tx: Tx, ownerId: string, contactId: string) {
+  await tx.inboxTask.updateMany({
+    where: { ownerId, status: "OPEN", lead: { contactId } },
+    data: { status: "CANCELLED", version: bump },
+  });
   await tx.followUp.updateMany({
     where: { ownerId, status: "OPEN", lead: { contactId } },
     data: { status: "CANCELLED", version: bump },

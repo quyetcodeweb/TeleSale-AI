@@ -29,7 +29,7 @@ class DashboardController {
   async summary(@Req() r: Context, @Query() q: Period): Promise<Demo> {
     const ownerId = r.actor.id,
       { start, end } = period(q);
-    const [visits, leads, tasks] = await this.db.client.$transaction([
+    const [visits, leads, tasks, pending] = await this.db.client.$transaction([
       this.db.client.fieldVisit.count({
         where: { ownerId, deletedAt: null, visitedAt: { gte: start, lt: end } },
       }),
@@ -51,6 +51,9 @@ class DashboardController {
         include: { lead: { include: { contact: true } } },
         orderBy: [{ dueAt: "asc" }, { id: "asc" }],
       }),
+      this.db.client.publication.count({
+        where: { ownerId, state: "PENDING_APPROVAL" },
+      }),
     ]);
     const fmt = new Intl.DateTimeFormat("vi-VN", {
       timeZone: "Asia/Ho_Chi_Minh",
@@ -61,7 +64,7 @@ class DashboardController {
     return {
       leads,
       visits,
-      pending: 0,
+      pending,
       appointments: tasks.map((t) => ({
         id: t.id,
         leadId: t.leadId,

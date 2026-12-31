@@ -15,6 +15,19 @@ enum OwnerStatus {
 }
 
 model User {
+  socialAccounts  SocialAccount[]
+  socialGroups    SocialGroup[]
+  campaigns       Campaign[]
+  mediaAssets     MediaAsset[]
+  posts           Post[]
+  postVersions    PostVersion[]
+  postMedias      PostMedia[]
+  publications    Publication[]
+  approvals       Approval[]
+  publishAttempts PublishAttempt[]
+  aiRuns          AiRun[]
+  manualControls  ManualControl[]
+  inboxTasks      InboxTask[]
   id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   loginName       String           @unique @map("login_name")
   passwordHash    String           @map("password_hash")
@@ -176,6 +189,7 @@ model ConsentEvent {
 }
 
 model Lead {
+  inboxTasks      InboxTask[]
   fieldVisitId    String?          @map("field_visit_id") @db.Uuid
   fieldVisit      FieldVisit?      @relation(fields: [ownerId, fieldVisitId], references: [ownerId, id], onDelete: Restrict)
   id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -462,4 +476,291 @@ model ChangeJournal {
 
   @@index([ownerId, seq])
   @@map("change_journal")
+}
+
+enum SocialPlatform {
+  FACEBOOK
+  FACEBOOK_GROUP
+  FACEBOOK_PAGE
+  INSTAGRAM
+  ZALO
+  ZALO_OA
+  TIKTOK
+}
+
+enum PublicationState {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  SCHEDULED
+  NEEDS_MANUAL_ACTION
+  PUBLISHED
+  CANCELLED
+  UNKNOWN
+}
+
+model SocialAccount {
+  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId         String         @map("owner_id") @db.Uuid
+  owner           User           @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version         Int            @default(1)
+  deletedAt       DateTime?      @map("deleted_at") @db.Timestamptz(3)
+  platform        SocialPlatform
+  nickname        String
+  profileUrl      String         @map("profile_url")
+  audience        String
+  tone            String
+  postingLimit    Int            @map("posting_limit")
+  connectionState String         @default("MANUAL") @map("connection_state")
+  capabilities    Json
+
+  socialGroups SocialGroup[]
+  publications Publication[]
+  inboxTasks   InboxTask[]
+
+  @@unique([ownerId, id])
+  @@map("social_accounts")
+}
+
+model SocialGroup {
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId      String        @map("owner_id") @db.Uuid
+  owner        User          @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version      Int           @default(1)
+  deletedAt    DateTime?     @map("deleted_at") @db.Timestamptz(3)
+  accountId    String        @map("account_id") @db.Uuid
+  groupName    String        @map("group_name")
+  groupUrl     String        @map("group_url")
+  rules        String
+  postingLimit Int           @map("posting_limit")
+  account      SocialAccount @relation(fields: [ownerId, accountId], references: [ownerId, id], onDelete: Restrict)
+  publications Publication[]
+
+  @@unique([ownerId, id])
+  @@map("social_groups")
+}
+
+model Campaign {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId   String    @map("owner_id") @db.Uuid
+  owner     User      @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version   Int       @default(1)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  name      String
+  objective String
+  startAt   DateTime  @map("start_at") @db.Timestamptz(3)
+  endAt     DateTime  @map("end_at") @db.Timestamptz(3)
+  active    Boolean   @default(true)
+
+  posts Post[]
+
+  @@unique([ownerId, id])
+  @@map("campaigns")
+}
+
+model MediaAsset {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId        String    @map("owner_id") @db.Uuid
+  owner          User      @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version        Int       @default(1)
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(3)
+  objectKey      String    @unique @map("object_key")
+  mime           String
+  bytes          Int
+  sha256         String
+  usageRights    Boolean   @map("usage_rights")
+  classification String
+  tag            String
+  status         String    @default("READY")
+
+  postMedias PostMedia[]
+
+  @@unique([ownerId, id])
+  @@map("media_assets")
+}
+
+model Post {
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId      String        @map("owner_id") @db.Uuid
+  owner        User          @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version      Int           @default(1)
+  deletedAt    DateTime?     @map("deleted_at") @db.Timestamptz(3)
+  campaignId   String?       @map("campaign_id") @db.Uuid
+  title        String
+  genre        String
+  campaign     Campaign?     @relation(fields: [ownerId, campaignId], references: [ownerId, id], onDelete: Restrict)
+  postVersions PostVersion[]
+
+  @@unique([ownerId, id])
+  @@map("posts")
+}
+
+model PostVersion {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId   String   @map("owner_id") @db.Uuid
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  postId            String         @map("post_id") @db.Uuid
+  versionNo         Int            @map("version_no")
+  platform          SocialPlatform
+  normalizedContent String         @map("normalized_content")
+  mediaManifest     Json           @map("media_manifest")
+  factSnapshot      Json           @map("fact_snapshot")
+  contentHash       String         @map("content_hash")
+  createdByKind     String         @map("created_by_kind")
+  post              Post           @relation(fields: [ownerId, postId], references: [ownerId, id], onDelete: Restrict)
+  postMedias        PostMedia[]
+  publications      Publication[]
+
+  @@unique([postId, versionNo])
+  @@unique([ownerId, id])
+  @@map("post_versions")
+}
+
+model PostMedia {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId   String   @map("owner_id") @db.Uuid
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  postVersionId String      @map("post_version_id") @db.Uuid
+  mediaAssetId  String      @map("media_asset_id") @db.Uuid
+  sortOrder     Int         @map("sort_order")
+  postVersion   PostVersion @relation(fields: [ownerId, postVersionId], references: [ownerId, id], onDelete: Restrict)
+  mediaAsset    MediaAsset  @relation(fields: [ownerId, mediaAssetId], references: [ownerId, id], onDelete: Restrict)
+
+  @@unique([postVersionId, mediaAssetId])
+  @@unique([ownerId, id])
+  @@map("post_media")
+}
+
+model Publication {
+  id                 String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId            String           @map("owner_id") @db.Uuid
+  owner              User             @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version            Int              @default(1)
+  deletedAt          DateTime?        @map("deleted_at") @db.Timestamptz(3)
+  postVersionId      String           @map("post_version_id") @db.Uuid
+  accountId          String           @map("account_id") @db.Uuid
+  groupId            String?          @map("group_id") @db.Uuid
+  plannedAt          DateTime?        @map("planned_at") @db.Timestamptz(3)
+  mode               String           @default("MANUAL")
+  state              PublicationState @default(DRAFT)
+  confirmedAt        DateTime?        @map("confirmed_at") @db.Timestamptz(3)
+  confirmationSource String?          @map("confirmation_source")
+  externalUrl        String?          @map("external_url")
+  postVersion        PostVersion      @relation(fields: [ownerId, postVersionId], references: [ownerId, id], onDelete: Restrict)
+  account            SocialAccount    @relation(fields: [ownerId, accountId], references: [ownerId, id], onDelete: Restrict)
+  group              SocialGroup?     @relation(fields: [ownerId, groupId], references: [ownerId, id], onDelete: Restrict)
+  approvals          Approval[]
+  publishAttempts    PublishAttempt[]
+
+  @@unique([ownerId, id])
+  @@index([ownerId, state, plannedAt])
+  @@map("publications")
+}
+
+model Approval {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId   String   @map("owner_id") @db.Uuid
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  publicationId    String      @map("publication_id") @db.Uuid
+  reviewerId       String      @map("reviewer_id") @db.Uuid
+  versionHash      String      @map("version_hash")
+  approvalDigest   String      @map("approval_digest")
+  approvedAt       DateTime    @default(now()) @map("approved_at") @db.Timestamptz(3)
+  expiresAt        DateTime    @map("expires_at") @db.Timestamptz(3)
+  revokedAt        DateTime?   @map("revoked_at") @db.Timestamptz(3)
+  revocationReason String?     @map("revocation_reason")
+  publication      Publication @relation(fields: [ownerId, publicationId], references: [ownerId, id], onDelete: Restrict)
+
+  @@unique([ownerId, id])
+  @@map("approvals")
+}
+
+model PublishAttempt {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId   String   @map("owner_id") @db.Uuid
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  publicationId String      @map("publication_id") @db.Uuid
+  attemptNo     Int         @map("attempt_no")
+  state         String
+  operationId   String      @map("operation_id") @db.Uuid
+  publication   Publication @relation(fields: [ownerId, publicationId], references: [ownerId, id], onDelete: Restrict)
+
+  @@unique([publicationId, operationId])
+  @@unique([publicationId, attemptNo])
+  @@unique([ownerId, id])
+  @@map("publish_attempts")
+}
+
+model AiRun {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId   String   @map("owner_id") @db.Uuid
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  purpose    String
+  provider   String
+  model      String
+  status     String
+  inputClass String @map("input_class")
+  durationMs Int    @map("duration_ms")
+
+  @@unique([ownerId, id])
+  @@index([ownerId, createdAt])
+  @@map("ai_runs")
+}
+
+model ManualControl {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId   String    @map("owner_id") @db.Uuid
+  owner     User      @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version   Int       @default(1)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  enabled   Boolean   @default(false)
+
+  @@unique([ownerId])
+  @@unique([ownerId, id])
+  @@map("manual_controls")
+}
+
+model InboxTask {
+  id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId   String        @map("owner_id") @db.Uuid
+  owner     User          @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version   Int           @default(1)
+  deletedAt DateTime?     @map("deleted_at") @db.Timestamptz(3)
+  accountId String        @map("account_id") @db.Uuid
+  leadId    String        @map("lead_id") @db.Uuid
+  note      String
+  dueAt     DateTime      @map("due_at") @db.Timestamptz(3)
+  status    TaskStatus    @default(OPEN)
+  account   SocialAccount @relation(fields: [ownerId, accountId], references: [ownerId, id], onDelete: Restrict)
+  lead      Lead          @relation(fields: [ownerId, leadId], references: [ownerId, id], onDelete: Restrict)
+
+  @@unique([ownerId, id])
+  @@index([ownerId, status, dueAt])
+  @@map("inbox_tasks")
 }

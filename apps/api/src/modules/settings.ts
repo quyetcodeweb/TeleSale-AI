@@ -12,6 +12,7 @@ import {
 import { ApiCookieAuth, ApiProperty, ApiOkResponse } from "@nestjs/swagger";
 import { IsInt, Min, Max } from "class-validator";
 import { Database } from "../db.js";
+import { disableManual } from "./marketing/publishing.js";
 import { audit } from "./audit.js";
 import { Current, type Actor, type Context } from "./security.js";
 class Limit {
@@ -67,6 +68,10 @@ export class SettingsController {
     data: { aiDailyLimit: number } | { publishingEnabled: false },
   ) {
     return this.db.client.$transaction(async (tx) => {
+      if ("publishingEnabled" in data) {
+        await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${actor.id}))`;
+        await disableManual(tx, actor.id);
+      }
       const result = await tx.ownerSettings.updateMany({
         where: { ownerId: actor.id },
         data,

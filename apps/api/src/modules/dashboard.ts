@@ -29,7 +29,10 @@ class DashboardController {
   async summary(@Req() r: Context, @Query() q: Period): Promise<Demo> {
     const ownerId = r.actor.id,
       { start, end } = period(q);
-    const [leads, tasks] = await this.db.client.$transaction([
+    const [visits, leads, tasks] = await this.db.client.$transaction([
+      this.db.client.fieldVisit.count({
+        where: { ownerId, deletedAt: null, visitedAt: { gte: start, lt: end } },
+      }),
       this.db.client.lead.count({
         where: { ownerId, createdAt: { gte: start, lt: end }, deletedAt: null },
       }),
@@ -57,7 +60,7 @@ class DashboardController {
     });
     return {
       leads,
-      visits: 0,
+      visits,
       pending: 0,
       appointments: tasks.map((t) => ({
         id: t.id,

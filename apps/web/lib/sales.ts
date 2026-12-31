@@ -124,6 +124,8 @@ const article = entity.extend({
 const report = z.object({
   leads: z.number(),
   installed: z.number(),
+  visits: z.number(),
+  reached: z.number(),
   done: z.number(),
   converted: z.number(),
   conversion: z.number().nullable(),

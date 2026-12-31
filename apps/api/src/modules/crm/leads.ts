@@ -54,6 +54,7 @@ class Interest {
   @ApiProperty() @IsBoolean() requested!: boolean;
 }
 class CreateLead extends Interest {
+  @ApiPropertyOptional() @IsOptional() @IsUUID() fieldVisitId?: string;
   @ApiProperty() @IsUUID() contactId!: string;
   @ApiProperty({ enum: LeadSource })
   @IsEnum(LeadSource)
@@ -189,6 +190,19 @@ export class LeadsController {
   create(@Req() r: Context, @Body() dto: CreateLead) {
     return transact(this.db, r, "LEAD_NEW", async (tx, ownerId) => {
       await usable(tx, ownerId, dto.contactId);
+      if (dto.fieldVisitId) {
+        requireTrue(dto.sourceType === "FIELD");
+        found(
+          await tx.fieldVisit.findFirst({
+            where: {
+              ownerId,
+              id: dto.fieldVisitId,
+              deletedAt: null,
+              outcome: { in: ["INTERESTED", "FOLLOW_UP", "EXISTING_CUSTOMER"] },
+            },
+          }),
+        );
+      }
       const lead = await tx.lead.create({ data: { ownerId, ...dto } });
       await tx.leadStageEvent.create({
         data: {

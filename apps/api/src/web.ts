@@ -18,8 +18,9 @@ export function serveWeb(app: NestExpressApplication) {
     "default-src 'self'",
     "script-src 'self' " + hashes.join(" "),
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data:",
-    "connect-src 'self'",
+    "img-src 'self' data: blob: https://tile.openstreetmap.org",
+    "connect-src 'self' https://tile.openstreetmap.org",
+    "worker-src 'self'",
     "object-src 'none'",
     "frame-ancestors 'none'",
     "base-uri 'none'",
@@ -37,7 +38,7 @@ export function serveWeb(app: NestExpressApplication) {
     recursive: true,
     encoding: "utf8",
   })) {
-    if (/\.(js|css|woff2)$/.test(item))
+    if (/\.(js|mjs|css|woff2)$/.test(item))
       files.add("/_next/static/" + item.replaceAll("\\", "/"));
   }
   const assets = ["/", ...files];
@@ -55,6 +56,7 @@ export function serveWeb(app: NestExpressApplication) {
     if (!["HEAD", "GET"].includes(req.method)) return next();
     if (req.path === "/" || req.path === "/index.html") {
       res.setHeader("Content-Security-Policy", policy);
+      res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
       res.setHeader("Cache-Control", "no-cache");
       return res.type("html").send(html);
     }

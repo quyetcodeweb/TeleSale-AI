@@ -33,6 +33,11 @@ model User {
   offers          Offer[]
   knowledgeItems  KnowledgeItem[]
   salesResults    SalesResult[]
+  territories     Territory[]
+  households      Household[]
+  visits          FieldVisit[]
+  syncOperations  SyncOperation[]
+  journal         ChangeJournal[]
 
   @@map("users")
 }
@@ -171,6 +176,8 @@ model ConsentEvent {
 }
 
 model Lead {
+  fieldVisitId    String?          @map("field_visit_id") @db.Uuid
+  fieldVisit      FieldVisit?      @relation(fields: [ownerId, fieldVisitId], references: [ownerId, id], onDelete: Restrict)
   id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   ownerId         String           @map("owner_id") @db.Uuid
   owner           User             @relation(fields: [ownerId], references: [id], onDelete: Restrict)
@@ -343,4 +350,116 @@ model SalesResult {
   @@unique([ownerId, id])
   @@index([ownerId, installedAt])
   @@map("sales_results")
+}
+
+enum VisitOutcome {
+  NOT_REACHED
+  NO_ANSWER
+  NO_INTEREST
+  INTERESTED
+  FOLLOW_UP
+  EXISTING_CUSTOMER
+}
+
+enum PositionSource {
+  GPS
+  MANUAL
+}
+
+enum FieldEntity {
+  TERRITORY
+  HOUSEHOLD
+  VISIT
+}
+
+model Territory {
+  id         String                                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId    String                                      @map("owner_id") @db.Uuid
+  owner      User                                        @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt  DateTime                                    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime                                    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version    Int                                         @default(1)
+  deletedAt  DateTime?                                   @map("deleted_at") @db.Timestamptz(3)
+  name       String
+  boundary   Unsupported("geometry(MultiPolygon,4326)")?
+  households Household[]
+
+  @@unique([ownerId, id])
+  @@map("territories")
+}
+
+model Household {
+  id             String                                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId        String                                @map("owner_id") @db.Uuid
+  owner          User                                  @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt      DateTime                              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime                              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version        Int                                   @default(1)
+  deletedAt      DateTime?                             @map("deleted_at") @db.Timestamptz(3)
+  territoryId    String                                @map("territory_id") @db.Uuid
+  territory      Territory                             @relation(fields: [ownerId, territoryId], references: [ownerId, id], onDelete: Restrict)
+  label          String
+  lat            Float
+  lng            Float
+  point          Unsupported("geography(Point,4326)")? @default(dbgenerated())
+  accuracyM      Float?                                @map("accuracy_m")
+  positionSource PositionSource                        @map("position_source")
+  visits         FieldVisit[]
+
+  @@unique([ownerId, id])
+  @@index([ownerId, territoryId])
+  @@map("households")
+}
+
+model FieldVisit {
+  id                   String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId              String        @map("owner_id") @db.Uuid
+  owner                User          @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version              Int           @default(1)
+  deletedAt            DateTime?     @map("deleted_at") @db.Timestamptz(3)
+  householdId          String        @map("household_id") @db.Uuid
+  household            Household     @relation(fields: [ownerId, householdId], references: [ownerId, id], onDelete: Restrict)
+  visitedAt            DateTime      @map("visited_at") @db.Timestamptz(3)
+  outcome              VisitOutcome
+  providerSelfReported String        @map("provider_self_reported")
+  interests            ServiceKind[]
+  fixtureNote          String        @map("fixture_note")
+  appointmentAt        DateTime?     @map("appointment_at") @db.Timestamptz(3)
+  leads                Lead[]
+
+  @@unique([ownerId, id])
+  @@index([ownerId, visitedAt])
+  @@index([ownerId, householdId, visitedAt])
+  @@map("field_visits")
+}
+
+model SyncOperation {
+  ownerId     String   @map("owner_id") @db.Uuid
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  deviceId    String   @map("device_id") @db.Uuid
+  operationId String   @map("operation_id") @db.Uuid
+  entityId    String   @map("entity_id") @db.Uuid
+  payloadHash String   @map("payload_hash")
+  outcome     String
+  version     Int
+  processedAt DateTime @default(now()) @map("processed_at") @db.Timestamptz(3)
+
+  @@id([ownerId, deviceId, operationId])
+  @@map("sync_operations")
+}
+
+model ChangeJournal {
+  seq        BigInt      @id @default(autoincrement())
+  ownerId    String      @map("owner_id") @db.Uuid
+  owner      User        @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  entityId   String      @map("entity_id") @db.Uuid
+  entityType FieldEntity @map("entity_type")
+  version    Int
+  action     String
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([ownerId, seq])
+  @@map("change_journal")
 }

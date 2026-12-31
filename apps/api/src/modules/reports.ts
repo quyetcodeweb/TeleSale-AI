@@ -42,47 +42,63 @@ export class ReportsController {
     const { from, to, start, end, cutoff } = period(q);
     const ownerId = r.actor.id,
       span = { gte: start, lt: end };
-    const [cohort, installed, done] = await this.db.client.$transaction(
-      [
-        this.db.client.lead.findMany({
-          where: { ownerId, deletedAt: null, createdAt: span },
-          select: {
-            sourceType: true,
-            events: {
-              where: {
-                occurredAt: { lte: cutoff },
-                toStage: { in: ["REGISTERED", "INSTALLED"] },
-              },
-              take: 1,
-              select: { id: true },
+    const [visits, reached, cohort, installed, done] =
+      await this.db.client.$transaction(
+        [
+          this.db.client.fieldVisit.count({
+            where: { ownerId, deletedAt: null, visitedAt: span },
+          }),
+          this.db.client.fieldVisit.findMany({
+            where: {
+              ownerId,
+              deletedAt: null,
+              visitedAt: span,
+              outcome: { notIn: ["NOT_REACHED", "NO_ANSWER"] },
             },
-          },
-        }),
-        this.db.client.salesResult.count({
-          where: {
-            ownerId,
-            status: "INSTALLED",
-            installedAt: span,
-            lead: { deletedAt: null },
-          },
-        }),
-        this.db.client.followUp.count({
-          where: {
-            ownerId,
-            status: "DONE",
-            completedAt: span,
-            lead: { deletedAt: null },
-          },
-        }),
-      ],
-      { isolationLevel: "RepeatableRead" },
-    );
+            distinct: ["householdId"],
+            select: { householdId: true },
+          }),
+          this.db.client.lead.findMany({
+            where: { ownerId, deletedAt: null, createdAt: span },
+            select: {
+              sourceType: true,
+              events: {
+                where: {
+                  occurredAt: { lte: cutoff },
+                  toStage: { in: ["REGISTERED", "INSTALLED"] },
+                },
+                take: 1,
+                select: { id: true },
+              },
+            },
+          }),
+          this.db.client.salesResult.count({
+            where: {
+              ownerId,
+              status: "INSTALLED",
+              installedAt: span,
+              lead: { deletedAt: null },
+            },
+          }),
+          this.db.client.followUp.count({
+            where: {
+              ownerId,
+              status: "DONE",
+              completedAt: span,
+              lead: { deletedAt: null },
+            },
+          }),
+        ],
+        { isolationLevel: "RepeatableRead" },
+      );
     const converted = cohort.filter((l) => l.events.length).length;
     return {
       from,
       to,
       cutoff,
       leads: cohort.length,
+      visits,
+      reached: reached.length,
       converted,
       conversion: cohort.length ? converted / cohort.length : null,
       installed,

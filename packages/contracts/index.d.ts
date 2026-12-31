@@ -420,6 +420,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/territories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FieldController_areas"];
+        put?: never;
+        post: operations["FieldController_newTERRITORY"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/households": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FieldController_homes"];
+        put?: never;
+        post: operations["FieldController_newHOUSEHOLD"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/field-visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FieldController_visits"];
+        put?: never;
+        post: operations["FieldController_newVISIT"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/territories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FieldController_territory"];
+        put?: never;
+        post?: never;
+        delete: operations["FieldController_removeTERRITORY"];
+        options?: never;
+        head?: never;
+        patch: operations["FieldController_editTERRITORY"];
+        trace?: never;
+    };
+    "/api/v1/households/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FieldController_household"];
+        put?: never;
+        post?: never;
+        delete: operations["FieldController_removeHOUSEHOLD"];
+        options?: never;
+        head?: never;
+        patch: operations["FieldController_editHOUSEHOLD"];
+        trace?: never;
+    };
+    "/api/v1/field-visits/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FieldController_visit"];
+        put?: never;
+        post?: never;
+        delete: operations["FieldController_removeVISIT"];
+        options?: never;
+        head?: never;
+        patch: operations["FieldController_editVISIT"];
+        trace?: never;
+    };
+    "/api/v1/sync/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FieldController_push"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sync/pull": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FieldController_pull"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -511,6 +639,7 @@ export interface components {
             serviceInterest: "INTERNET" | "TV" | "CAMERA";
             urgent: boolean;
             requested: boolean;
+            fieldVisitId?: string;
             contactId: string;
             /** @enum {string} */
             sourceType: "FIELD" | "REFERRAL" | "SOCIAL" | "UNKNOWN";
@@ -600,6 +729,65 @@ export interface components {
             classification: "INTERNAL" | "PUBLIC_APPROVED";
             validUntil: string;
             baseVersion: number;
+        };
+        Area: {
+            name: string;
+        };
+        Point: {
+            territoryId: string;
+            label: string;
+            lat: number;
+            lng: number;
+            /** @enum {string} */
+            positionSource: "GPS" | "MANUAL";
+            accuracyM?: number;
+        };
+        Visit: {
+            householdId: string;
+            visitedAt: string;
+            /** @enum {string} */
+            outcome: "NOT_REACHED" | "NO_ANSWER" | "NO_INTEREST" | "INTERESTED" | "FOLLOW_UP" | "EXISTING_CUSTOMER";
+            interests: ("INTERNET" | "TV" | "CAMERA")[];
+            providerSelfReported: string;
+            /** @enum {string} */
+            fixtureNote: "" | "Hẹn gọi lại" | "Muốn tư vấn" | "Chưa gặp" | "Cần khảo sát thêm" | "Không có nhu cầu";
+            appointmentAt?: string;
+        };
+        Create: {
+            deviceId: string;
+            operationId: string;
+            baseVersion: number;
+            patch: Record<string, never>;
+            entityId: string;
+        };
+        Ack: {
+            operationId: string;
+            entityId: string;
+            version: number;
+            /** @enum {string} */
+            status: "APPLIED" | "DUPLICATE" | "REJECTED" | "CONFLICT";
+            errorCode?: string;
+        };
+        Direct: {
+            deviceId: string;
+            operationId: string;
+            baseVersion: number;
+            patch: Record<string, never>;
+        };
+        Mutation: {
+            operationId: string;
+            entityId: string;
+            /** @enum {string} */
+            entityType: "TERRITORY" | "HOUSEHOLD" | "VISIT";
+            /** @enum {string} */
+            action: "CREATE" | "UPDATE" | "DELETE";
+            baseVersion: number;
+            patch: Record<string, never>;
+            dependsOn: string[];
+        };
+        Batch: {
+            deviceId: string;
+            operations: components["schemas"]["Mutation"][];
         };
     };
     responses: never;
@@ -1437,6 +1625,397 @@ export interface operations {
             query?: {
                 from?: string;
                 to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FieldController_areas: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: Record<string, never>;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FieldController_newTERRITORY: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Create"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ack"];
+                };
+            };
+        };
+    };
+    FieldController_homes: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: Record<string, never>;
+                territoryId?: string;
+                householdId?: string;
+                bbox?: string;
+                status?: "NOT_REACHED" | "NO_ANSWER" | "NO_INTEREST" | "INTERESTED" | "FOLLOW_UP" | "EXISTING_CUSTOMER";
+                interest?: "INTERNET" | "TV" | "CAMERA";
+                day?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FieldController_newHOUSEHOLD: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Create"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ack"];
+                };
+            };
+        };
+    };
+    FieldController_visits: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: Record<string, never>;
+                territoryId?: string;
+                householdId?: string;
+                bbox?: string;
+                status?: "NOT_REACHED" | "NO_ANSWER" | "NO_INTEREST" | "INTERESTED" | "FOLLOW_UP" | "EXISTING_CUSTOMER";
+                interest?: "INTERNET" | "TV" | "CAMERA";
+                day?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FieldController_newVISIT: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Create"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ack"];
+                };
+            };
+        };
+    };
+    FieldController_territory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FieldController_removeTERRITORY: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Direct"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ack"];
+                };
+            };
+        };
+    };
+    FieldController_editTERRITORY: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Direct"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ack"];
+                };
+            };
+        };
+    };
+    FieldController_household: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FieldController_removeHOUSEHOLD: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Direct"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ack"];
+                };
+            };
+        };
+    };
+    FieldController_editHOUSEHOLD: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Direct"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ack"];
+                };
+            };
+        };
+    };
+    FieldController_visit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FieldController_removeVISIT: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Direct"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ack"];
+                };
+            };
+        };
+    };
+    FieldController_editVISIT: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Direct"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ack"];
+                };
+            };
+        };
+    };
+    FieldController_push: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Batch"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ack"][];
+                };
+            };
+        };
+    };
+    FieldController_pull: {
+        parameters: {
+            query?: {
+                cursor?: Record<string, never>;
+                limit?: Record<string, never>;
             };
             header?: never;
             path?: never;

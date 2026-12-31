@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { checkField } from "./field-check.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -272,6 +273,7 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
     await post(settings + "/publishing/disable", csrf, first)
       .send({})
       .expect(200);
+  await checkField(crm);
   await post(auth + "logout", csrf, first).expect(204);
   const denied = (cookie: string) =>
     api.get(settings).set("Cookie", cookie).expect(401);

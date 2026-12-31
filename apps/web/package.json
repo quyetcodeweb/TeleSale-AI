@@ -3,30 +3,32 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "next build --webpack",
+    "build": "next build --webpack && node copy-map-worker.mjs",
     "typecheck": "tsc --noEmit",
     "dev": "next dev --webpack"
   },
   "dependencies": {
+    "@fontsource-variable/nunito-sans": "5.3.1",
+    "@radix-ui/react-slot": "1.5.6",
+    "@tanstack/react-query": "5.109.0",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "dexie": "4.4.7",
+    "lucide-react": "1.96.0",
+    "maplibre-gl": "6.23.1",
     "next": "16.5.3",
     "react": "19.2.9",
     "react-dom": "19.2.9",
-    "zod": "4.6.7",
-    "@tanstack/react-query": "5.109.0",
-    "lucide-react": "1.96.0",
-    "@fontsource-variable/nunito-sans": "5.3.1",
-    "class-variance-authority": "0.7.1",
-    "clsx": "2.1.1",
     "tailwind-merge": "3.7.3",
-    "@radix-ui/react-slot": "1.5.6"
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@tsai/contracts": "workspace:*",
+    "@tailwindcss/postcss": "4.3.5",
     "@tsai/config": "workspace:*",
+    "@tsai/contracts": "workspace:*",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "tailwindcss": "4.3.5",
-    "@tailwindcss/postcss": "4.3.5",
-    "postcss": "8.5.35"
+    "postcss": "8.5.35",
+    "tailwindcss": "4.3.5"
   }
 }

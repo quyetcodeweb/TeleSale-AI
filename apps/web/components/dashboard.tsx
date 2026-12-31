@@ -34,6 +34,9 @@ import { Customers } from "./sales/customers";
 import { Catalog } from "./sales/catalog";
 import { Report } from "./sales/report";
 import { TaskActions } from "./sales/forms";
+import { Field } from "./field/field";
+import { useFieldSync } from "@/lib/field-sync";
+import { lockField } from "@/lib/field";
 const nav = [
   { title: "Hôm nay", icon: LayoutDashboard },
   { title: "Bản đồ", icon: Map },
@@ -47,19 +50,22 @@ const nav = [
   { title: "Cài đặt", icon: Settings },
 ];
 const details: Record<string, string> = {
-  "Bản đồ":
-    "Khảo sát, ghim địa điểm và lưu lượt ghé ngoại tuyến sẽ có ở M3. Hiện tại ứng dụng chưa yêu cầu vị trí.",
   Marketing:
     "Hồ sơ kênh, soạn nội dung và duyệt bài thủ công sẽ có ở M4. Ứng dụng chưa kết nối mạng xã hội.",
   "Hộp thư": "Ghi chú hội thoại được phép và nhắc trả lời sẽ có ở M4.",
   "Landing / QR": "Trang tư vấn và QR theo chiến dịch sẽ có ở M6.",
 };
 export function Dashboard() {
+  const sync = useFieldSync();
   const client = useQueryClient();
   const [screen, show] = useState("Hôm nay");
   const [start, setStart] = useState("");
   function navigate(title: string, initial = "") {
-    if (["Hôm nay", "Khách hàng", "Kho kiến thức", "KPI"].includes(title)) {
+    if (
+      ["Hôm nay", "Khách hàng", "Kho kiến thức", "KPI", "Bản đồ"].includes(
+        title,
+      )
+    ) {
       setSheet("");
       show(title);
       setStart(initial);
@@ -102,6 +108,7 @@ export function Dashboard() {
         return;
       }
     }
+    await lockField().catch(() => {});
     client.removeQueries({ queryKey: ["dashboard"] });
     client.setQueryData(["session"], null);
   }
@@ -199,6 +206,11 @@ export function Dashboard() {
             key={start}
             start={start}
             goCatalog={() => navigate("Kho kiến thức")}
+          />
+        ) : screen === "Bản đồ" ? (
+          <Field
+            sync={sync}
+            convert={(id) => navigate("Khách hàng", "visit/" + id)}
           />
         ) : screen === "Kho kiến thức" ? (
           <Catalog />
@@ -349,18 +361,20 @@ export function Dashboard() {
               <section className="box quick">
                 <h2>Thao tác nhanh</h2>
                 <p>Sử dụng dữ liệu mô phỏng</p>
-                {["Thêm khách hàng", "Kho kiến thức", "KPI"].map((text, i) => (
-                  <Button
-                    key={text}
-                    variant="soft"
-                    onClick={() =>
-                      i === 0 ? navigate("Khách hàng", "add") : navigate(text)
-                    }
-                  >
-                    <Plus size={17} />
-                    {text}
-                  </Button>
-                ))}
+                {["Thêm khách hàng", "Bản đồ", "Kho kiến thức", "KPI"].map(
+                  (text, i) => (
+                    <Button
+                      key={text}
+                      variant="soft"
+                      onClick={() =>
+                        i === 0 ? navigate("Khách hàng", "add") : navigate(text)
+                      }
+                    >
+                      <Plus size={17} />
+                      {text}
+                    </Button>
+                  ),
+                )}
                 <div className="lock-note">
                   <ShieldCheck size={18} /> Chế độ riêng tư
                 </div>

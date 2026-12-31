@@ -9,6 +9,7 @@ export class ApiFailure extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly retryAfter = 60,
   ) {
     super(message);
   }
@@ -17,7 +18,7 @@ export async function call(path: string, options: RequestInit = {}) {
   const response = await fetch("/api/v1" + path, {
     credentials: "same-origin",
     cache: "no-store",
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(path === "/sync/push" ? 45000 : 10000),
     ...options,
   });
   if (!response.ok) {
@@ -25,6 +26,7 @@ export async function call(path: string, options: RequestInit = {}) {
     throw new ApiFailure(
       response.status,
       error?.message ?? "Máy chủ chưa sẵn sàng.",
+      Math.max(1, Number(response.headers.get("Retry-After")) || 60),
     );
   }
   return response.status === 204 ? null : response.json();

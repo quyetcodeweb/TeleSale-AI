@@ -128,6 +128,7 @@ export function Customers({
   goCatalog: () => void;
 }) {
   const [pane, setPane] = useState(start === "add" ? "add" : "");
+  const visitId = start.startsWith("visit/") ? start.slice(6) : undefined;
   const [selected, pick] = useState("");
   const [leadId, openLead] = useState(
     start.startsWith("lead/") ? start.slice(5) : "",
@@ -335,14 +336,19 @@ export function Customers({
                 write("/leads", {
                   contactId: person.id,
                   serviceInterest: f("service"),
-                  sourceType: f("source"),
+                  sourceType: visitId ? "FIELD" : f("source"),
+                  fieldVisitId: visitId,
                   urgent: !!f("urgent"),
                   requested: !!f("requested"),
                 })
               }
             >
               <Choice name="service" title="Nhu cầu" items={services} />
-              <Choice name="source" title="Nguồn khách" items={sources} />
+              {visitId ? (
+                <p>Nguồn thị trường · Liên kết với lượt ghé đã chọn.</p>
+              ) : (
+                <Choice name="source" title="Nguồn khách" items={sources} />
+              )}
               <Tick name="urgent" title="Cần sử dụng ngay" />
               <Tick name="requested" title="Yêu cầu tư vấn" />
             </Form>

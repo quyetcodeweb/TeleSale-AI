@@ -7,3 +7,6 @@ GRANT SELECT, UPDATE (ai_daily_limit, publishing_enabled, updated_at) ON owner_s
 GRANT INSERT, SELECT ON audit_events TO ts_app;
 GRANT SELECT, INSERT, UPDATE ON contacts, leads, follow_ups, products, offers, knowledge_items, sales_results TO ts_app;
 GRANT SELECT, INSERT ON consent_events, lead_stage_events, interactions TO ts_app;
+GRANT SELECT, INSERT, UPDATE ON territories, households, field_visits TO ts_app;
+GRANT SELECT, INSERT ON sync_operations, change_journal TO ts_app;
+GRANT USAGE ON SEQUENCE change_journal_seq_seq TO ts_app;

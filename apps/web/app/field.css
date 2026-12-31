@@ -1,0 +1,202 @@
+.offline-field {
+  max-width: 860px;
+  margin: auto;
+  padding: max(24px, env(safe-area-inset-top)) 16px
+    max(50px, env(safe-area-inset-bottom));
+}
+.offline-field h1 {
+  font-size: 26px;
+  font-weight: 850;
+}
+.field-screen .terrain {
+  padding: 14px;
+}
+.terrain label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 720;
+}
+.terrain select,
+.sales-form textarea {
+  min-height: 44px;
+  border-radius: 16px;
+  padding: 10px;
+  background: var(--frost);
+  font-size: 16px;
+  color: var(--foreground);
+}
+.field-map {
+  position: relative;
+  isolation: isolate;
+  height: clamp(270px, 39svh, 500px);
+  margin-top: 12px;
+  border-radius: 22px;
+  overflow: hidden;
+  background: #deebed;
+}
+.field-canvas,
+.grid-map {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+}
+.grid-map {
+  background:
+    repeating-linear-gradient(85deg, #fff 0 3px, transparent 3px 54px),
+    repeating-linear-gradient(-5deg, #fff 0 4px, transparent 4px 54px),
+    linear-gradient(35deg, #e1ebf8, #d1eee4);
+}
+.grid-pin {
+  position: absolute;
+  transform: translate(-50%, -100%);
+}
+.grid-map span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 34px;
+  color: var(--primary);
+  text-shadow: 0 3px 4px #174acf35;
+}
+.map-label,
+.map-problem {
+  position: absolute;
+  bottom: 9px;
+  left: 10px;
+  background: white;
+  color: var(--navy-950);
+  font-size: 12px;
+  border-radius: 15px;
+  padding: 5px 10px;
+  font-weight: 740;
+  z-index: 2;
+}
+.map-problem {
+  bottom: auto;
+  top: 14px;
+  right: 68px;
+}
+a.map-label {
+  text-decoration: underline;
+}
+.field-pin,
+.visit-index {
+  --fill: var(--navy-950);
+  display: grid;
+  place-items: center;
+  color: white;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  isolation: isolate;
+}
+.field-pin[data-outcome="INTERESTED"],
+.visit-index[data-outcome="INTERESTED"] {
+  --fill: #006c60;
+}
+.field-pin[data-outcome="FOLLOW_UP"],
+.visit-index[data-outcome="FOLLOW_UP"] {
+  --fill: #a54414;
+}
+.field-pin {
+  width: 44px;
+  height: 44px;
+}
+.field-pin::before,
+.visit-index::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  background: var(--fill);
+  border: 2px solid white;
+  border-radius: 50% 50% 4px 50%;
+  transform: rotate(45deg);
+  box-shadow: 0 3px 8px #12365833;
+  z-index: -1;
+}
+.visit-index {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+.visit-index::before {
+  inset: 2px;
+  border-radius: 50%;
+}
+.field-screen .hint {
+  font-size: 14px;
+  margin: 12px 0;
+}
+.terrain .sales-actions button {
+  flex: 1;
+  padding-inline: 6px;
+  white-space: nowrap;
+}
+.field-map .maplibregl-ctrl-group {
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+.field-map .maplibregl-ctrl-group button {
+  width: 44px;
+  height: 44px;
+}
+.interest-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.interest-pills label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  font-size: 13px;
+}
+.interest-pills input[type="checkbox"] {
+  height: 18px;
+  width: 18px;
+}
+.clear-field {
+  font-size: 14px;
+  min-height: 44px;
+  font-weight: 780;
+  color: var(--blue-700);
+}
+.visit-card {
+  background: var(--frost);
+  border-radius: 22px;
+  padding: 14px;
+}
+.visit-card .sales-actions {
+  margin-top: 10px;
+}
+.sales-form textarea {
+  resize: vertical;
+  max-width: 100%;
+  width: 100%;
+}
+.field-screen .sale-row em {
+  font-size: 12px;
+}
+@media (max-width: 540px) {
+  .terrain label {
+    gap: 5px;
+  }
+  .terrain .sales-bar button {
+    padding-inline: 12px;
+  }
+  .field-screen .sales-bar {
+    gap: 5px;
+  }
+  .field-screen .sales-bar p {
+    font-size: 13px;
+  }
+  .field-screen .sales-bar button {
+    font-size: 14px;
+  }
+}

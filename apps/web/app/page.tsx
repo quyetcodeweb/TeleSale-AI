@@ -11,10 +11,14 @@ import { Login } from "@/components/login";
 import { Dashboard } from "@/components/dashboard";
 import { Button } from "@/components/ui/button";
 import { current } from "@/lib/api";
+import { allowed } from "@/lib/field";
+import { Field } from "@/components/field/field";
 
 function Session() {
   const client = useQueryClient();
   const [offline, setOffline] = useState(false);
+  const [survey, show] = useState(false);
+  const [locked, blocked] = useState(false);
   const session = useQuery({
     queryKey: ["session"],
     queryFn: current,
@@ -30,6 +34,7 @@ function Session() {
       setOffline(true);
     }
     function refresh() {
+      if (navigator.onLine) show(false);
       setOffline(!navigator.onLine);
       if (navigator.onLine)
         void client.invalidateQueries({ queryKey: ["session"] });
@@ -57,6 +62,13 @@ function Session() {
       document.removeEventListener("visibilitychange", visibility);
     };
   }, [client]);
+  if ((offline || session.isError) && survey)
+    return (
+      <main className="offline-field">
+        <h1>Khảo sát ngoại tuyến</h1>
+        <Field exit={() => show(false)} />
+      </main>
+    );
   if (offline || session.isError)
     return (
       <main
@@ -69,9 +81,19 @@ function Session() {
           </div>
           <h1>{offline ? "Đang ngoại tuyến" : "Chưa kết nối được"}</h1>
           <p className="login-lead">
-            Kết nối lại để mở không gian làm việc. Dữ liệu cá nhân không được
-            lưu trong bộ nhớ đệm.
+            Khi mất mạng, chỉ ghi được lượt ghé mẫu trên máy đã đăng nhập.
           </p>
+          <Button
+            variant="soft"
+            className="mb-4"
+            onClick={async () => {
+              if (await allowed().catch(() => false)) show(true);
+              else blocked(true);
+            }}
+          >
+            Khảo sát ngoại tuyến
+          </Button>
+          {locked && <p role="alert">Vui lòng kết nối và đăng nhập lại.</p>}
           <Button className="mb-4" onClick={() => window.location.reload()}>
             Thử lại
           </Button>

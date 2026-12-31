@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/nunito-sans";
+import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
+import "./field.css";
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,

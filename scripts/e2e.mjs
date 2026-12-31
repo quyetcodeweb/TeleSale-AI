@@ -179,6 +179,178 @@ try {
       await click("Khách hàng");
       await page.getByRole("searchbox").fill(code);
       await snap("crm-phone");
+      await click("Bản đồ");
+      await expect(page.getByText("Đã kiểm tra đồng bộ")).toBeVisible({
+        timeout: 20000,
+      });
+      await click("Thử GPS");
+      await expect(page.locator(".terrain .hint").first()).toContainText(
+        /Không lấy được GPS|không hỗ trợ GPS/i,
+        { timeout: 12000 },
+      );
+      await snap("field-phone");
+      const gl2 = await page.evaluate(
+        () => !!document.createElement("canvas").getContext("webgl2"),
+      );
+      console.log(
+        engine.name(),
+        "WebGL2",
+        gl2,
+        "map mode",
+        await page.locator(".map-label").innerText(),
+      );
+      if (gl2) await expect(page.locator(".maplibregl-canvas")).toBeVisible();
+      await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+      await context.setOffline(true);
+      await click("Khảo sát ngoại tuyến");
+      const batchSize = 20;
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, "geolocation", {
+          configurable: true,
+          value: {
+            getCurrentPosition: (success) =>
+              success({
+                coords: {
+                  accuracy: 13.2,
+                  get latitude() {
+                    throw Error("Unexpected latitude access");
+                  },
+                  get longitude() {
+                    throw Error("Unexpected longitude access");
+                  },
+                },
+              }),
+          },
+        });
+      });
+      await click("Thử GPS");
+      await expect(page.locator(".terrain .hint").first()).toContainText(
+        "GPS ±13 m",
+      );
+      const existing = await page
+        .locator(".terrain select option")
+        .allTextContents();
+      const zoneCode = Array.from({ length: 2600 }, (_, i) => {
+        const id = (i + Number(code)) % 2600;
+        return (
+          String.fromCharCode(65 + Math.floor(id / 100)) +
+          String(id % 100).padStart(2, "0")
+        );
+      }).find((k) => !existing.includes("Khu " + k));
+      assert.ok(zoneCode);
+      for (let n = 0; n < batchSize; n++) {
+        if (n > 0)
+          await page.locator(".field-map").click({
+            position: { x: 36 + (n % 5) * 53, y: 55 + Math.floor(n / 5) * 54 },
+          });
+        if (await dialog.isVisible()) await click("Đóng");
+        await click("Ghi lượt ghé");
+        if (n === 0) {
+          const zone = dialog.locator("select").first();
+          if (await dialog.locator('option[value=""]').count())
+            await zone.selectOption("");
+          await dialog.locator("[name=area]").fill(zoneCode);
+          await click("Nhà mạng và ghi chú");
+          await dialog.locator("textarea").fill("Hẹn gọi lại");
+        }
+        await dialog
+          .locator("input[name=code]")
+          .fill(String(Number(code) + n).slice(-6));
+        await dialog.locator("input[value=INTERNET]").check();
+        await save();
+        await expect(
+          page.getByText(n + 1 + " điểm · " + (n + 1) + " lượt ghé", {
+            exact: true,
+          }),
+        ).toBeVisible();
+      }
+      await snap("field-queue");
+      if (gl2) await expect(page.locator(".maplibregl-canvas")).toBeVisible();
+      await page.reload();
+      await click("Khảo sát ngoại tuyến");
+      await expect(page.getByText("41 thao tác chờ gửi")).toBeVisible();
+      await context.clearCookies();
+      await context.setOffline(false);
+      await page.locator("#login").fill("fixture");
+      await page.locator("#password").fill(password);
+      await page.locator(".submit").click();
+      await click("Bản đồ");
+      await expect(page.getByText("Không có thao tác chờ")).toBeVisible({
+        timeout: 60000,
+      });
+      await click("Đồng bộ");
+      await page
+        .locator(".terrain select")
+        .selectOption({ label: "Khu " + zoneCode });
+      await expect(page.getByText("20 điểm · 20 lượt ghé")).toBeVisible();
+      await snap("field-synced");
+      console.log(
+        engine.name(),
+        "PASS 20 offline visits, restart, re-login and sync",
+      );
+      await page
+        .locator(".sale-row")
+        .filter({ hasText: "Điểm " + code })
+        .first()
+        .click();
+      await click("Sửa lượt ghé");
+      const territoryId = await page.locator(".terrain select").inputValue();
+      const remoteStatus = await page.evaluate(
+        async ({ territoryId, code }) => {
+          const get = async (path) => (await fetch("/api/v1/" + path)).json();
+          const houses = await get(
+            "households?limit=100&territoryId=" + territoryId,
+          );
+          const house = houses.find((h) => h.label === "Điểm " + code);
+          if (
+            houses.length !== 20 ||
+            house.lat !== 10.78 ||
+            house.lng !== 106.7 ||
+            house.accuracyM !== 13 ||
+            house.positionSource !== "GPS"
+          )
+            throw Error("Unexpected survey data");
+          const v = house.visits[0];
+          const { csrfToken } = await get("auth/csrf");
+          const result = await fetch("/api/v1/field-visits/" + v.id, {
+            method: "PATCH",
+            headers: {
+              "content-type": "application/json",
+              "x-csrf-token": csrfToken,
+            },
+            body: JSON.stringify({
+              deviceId: crypto.randomUUID(),
+              operationId: crypto.randomUUID(),
+              baseVersion: v.version,
+              patch: {
+                householdId: house.id,
+                visitedAt: v.visitedAt,
+                interests: v.interests,
+                fixtureNote: "",
+                providerSelfReported: "UNKNOWN",
+                outcome: "NO_ANSWER",
+              },
+            }),
+          });
+          return result.status;
+        },
+        { territoryId, code },
+      );
+      assert.equal(remoteStatus, 200);
+      await dialog.locator("select").first().selectOption("NO_INTEREST");
+      await save();
+      await click("Giữ bản máy");
+      await expect(page.getByText("Không có thao tác chờ")).toBeVisible();
+      await expect(
+        page
+          .locator(".sale-row")
+          .filter({ hasText: "Điểm " + code })
+          .first(),
+      ).toContainText("Chưa có nhu cầu");
+      console.log(
+        engine.name(),
+        "PASS version conflict and explicit resolution",
+      );
       await click("Hôm nay");
       const meeting = page
         .locator(".meeting")
@@ -269,6 +441,10 @@ try {
       await context.setOffline(true);
       await page.reload({ waitUntil: "domcontentloaded" });
       await expect(page.locator("h1")).toHaveText("Đang ngoại tuyến");
+      await click("Khảo sát ngoại tuyến");
+      await expect(
+        page.getByText("Vui lòng kết nối và đăng nhập lại."),
+      ).toBeVisible();
       await context.setOffline(false);
       await page.reload();
       await expect(page.locator("#login")).toBeVisible();

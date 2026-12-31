@@ -57,6 +57,8 @@ export function Report() {
             {Object.entries({
               "Cơ hội mới": data.leads,
               "Đã lắp đặt": data.installed,
+              "Lượt ghé": data.visits,
+              "Điểm đã tiếp cận": data.reached,
               "Hẹn hoàn thành": data.done,
             }).map(([label, n]) => (
               <div className="sale-row" key={label}>

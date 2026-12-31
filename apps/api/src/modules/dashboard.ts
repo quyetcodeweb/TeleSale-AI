@@ -1,6 +1,14 @@
-import { Controller, Get, Module } from "@nestjs/common";
+import { Controller, Get, Module, Req, Query } from "@nestjs/common";
 import { ApiCookieAuth, ApiOkResponse, ApiProperty } from "@nestjs/swagger";
+import { Database } from "../db.js";
+import type { Context } from "./security.js";
+import { Period, period } from "./reports.js";
+import { visibleTasks } from "./followups.js";
 class Appointment {
+  @ApiProperty() id!: string;
+  @ApiProperty() leadId!: string;
+  @ApiProperty() version!: number;
+  @ApiProperty() dueAt!: string;
   @ApiProperty() time!: string;
   @ApiProperty() title!: string;
   @ApiProperty() detail!: string;
@@ -15,51 +23,57 @@ class Demo {
 @Controller("dashboard")
 @ApiCookieAuth()
 class DashboardController {
+  constructor(private db: Database) {}
   @Get()
   @ApiOkResponse({ type: Demo })
-  summary(): Demo {
+  async summary(@Req() r: Context, @Query() q: Period): Promise<Demo> {
+    const ownerId = r.actor.id,
+      { start, end } = period(q);
+    const [leads, tasks] = await this.db.client.$transaction([
+      this.db.client.lead.count({
+        where: { ownerId, createdAt: { gte: start, lt: end }, deletedAt: null },
+      }),
+      this.db.client.followUp.findMany({
+        where: {
+          ownerId,
+          ...visibleTasks,
+          OR: [
+            {
+              status: "OPEN",
+              dueAt: q.from ? { gte: start, lt: end } : { lt: end },
+            },
+            { status: "DONE", completedAt: { gte: start, lt: end } },
+          ],
+        },
+        include: { lead: { include: { contact: true } } },
+        orderBy: [{ dueAt: "asc" }, { id: "asc" }],
+      }),
+    ]);
+    const fmt = new Intl.DateTimeFormat("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
     return {
-      leads: 8,
-      visits: 12,
-      pending: 3,
-      appointments: [
-        {
-          time: "08:30",
-          title: "Gọi lại khách mẫu 01",
-          detail: "Xác nhận nhu cầu Internet gia đình",
-          done: true,
-        },
-        {
-          time: "09:45",
-          title: "Tư vấn gói dịch vụ",
-          detail: "Khách mẫu 02 · Làm việc tại nhà",
-          done: true,
-        },
-        {
-          time: "11:00",
-          title: "Khảo sát khu vực A",
-          detail: "Cụm điểm mẫu A · 4 lượt ghé",
-          done: true,
-        },
-        {
-          time: "14:00",
-          title: "Hẹn tư vấn trực tiếp",
-          detail: "Khách mẫu 03 · Nâng cấp Wi-Fi",
-          done: false,
-        },
-        {
-          time: "15:30",
-          title: "Khảo sát khu vực B",
-          detail: "Cụm điểm mẫu B · 3 lượt ghé",
-          done: false,
-        },
-        {
-          time: "17:00",
-          title: "Gọi lại khách mẫu 04",
-          detail: "Trao đổi về thời gian lắp đặt",
-          done: false,
-        },
-      ],
+      leads,
+      visits: 0,
+      pending: 0,
+      appointments: tasks.map((t) => ({
+        id: t.id,
+        leadId: t.leadId,
+        version: t.version,
+        dueAt: t.dueAt.toISOString(),
+        time: fmt.format(t.dueAt),
+        title:
+          { CALL: "Gọi", CHAT: "Nhắn tin", MEETING: "Gặp" }[t.channel] +
+          " · " +
+          t.lead.contact.fixtureName,
+        detail:
+          (t.status === "OPEN" && t.dueAt < new Date() ? "Quá hạn · " : "") +
+          t.dueAt.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }),
+        done: t.status === "DONE",
+      })),
     };
   }
 }

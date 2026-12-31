@@ -1,0 +1,245 @@
+.sales,
+.sales-form {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sales {
+  margin-top: 22px;
+  padding-bottom: 28px;
+}
+.sales p,
+.sales small,
+.quiet p {
+  color: var(--secondary);
+  font-size: 14px;
+}
+.sales .summary {
+  background: linear-gradient(125deg, #fff 24%, #effbff 68%, #d8edff);
+  display: grid;
+  gap: 10px;
+}
+.sales .percent {
+  font-size: 42px;
+  line-height: 1.2;
+  color: var(--blue-700);
+  font-weight: 900;
+}
+.sales-bar,
+.sales-actions,
+.facets,
+.finder,
+.sale-row,
+.sales .consented,
+.sales p.blocked {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sales-actions,
+.sales-bar {
+  flex-wrap: wrap;
+}
+.sales-bar {
+  justify-content: space-between;
+}
+.sales .finder {
+  flex: 1 1 170px;
+  background: white;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--boundary);
+  border-radius: 26px;
+  color: var(--secondary);
+  box-shadow: var(--shadow);
+}
+.sales .finder input {
+  min-width: 0;
+  width: 100%;
+  font-size: 16px;
+  min-height: 44px;
+  outline: none;
+}
+.finder:focus-within {
+  outline: 2px solid var(--primary);
+}
+.facets {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.facets button {
+  padding: 8px 14px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 760;
+  color: var(--secondary);
+  border-radius: 24px;
+}
+.facets button[aria-pressed="true"] {
+  background: var(--navy-950);
+  color: white;
+  box-shadow: var(--shadow);
+}
+.sale-row {
+  width: 100%;
+  text-align: left;
+  padding: 14px 0;
+  min-height: 52px;
+  line-height: 1.42;
+  overflow-wrap: anywhere;
+}
+.sale-row + .sale-row {
+  border-top: 1px solid #e2ebf8;
+}
+.sale-row > span:not(.initial) {
+  flex: 1;
+  min-width: 0;
+}
+.sale-row b,
+.sale-row small {
+  display: block;
+}
+.sale-row small {
+  font-size: 13px;
+  margin-top: 3px;
+}
+.sale-row svg {
+  color: var(--secondary);
+  flex: none;
+}
+.sales em,
+.sales .initial {
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 800;
+  color: var(--blue-700);
+  background: #eaf2ff;
+  border-radius: 18px;
+  padding: 6px 10px;
+}
+.sale-row em {
+  max-width: 38%;
+}
+.sales .initial {
+  display: grid;
+  padding: 0;
+  flex: none;
+  white-space: nowrap;
+  place-items: center;
+  background: linear-gradient(145deg, #c8f7ff, #dfe9ff);
+  width: 44px;
+  height: 44px;
+  font-size: 16px;
+  border-radius: 16px;
+}
+.sales .blocked,
+.sales-form [role="alert"] {
+  color: var(--rose);
+}
+.sales em.blocked {
+  background: #fff0f3;
+}
+.sales .consented {
+  color: var(--mint);
+}
+.sales progress {
+  accent-color: var(--blue-600);
+  width: 32%;
+  height: 12px;
+}
+.sales-form label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--foreground);
+  font-weight: 730;
+  min-width: 0;
+}
+.sales-form input:not([type="checkbox"]),
+.sales-form select {
+  box-sizing: border-box;
+  appearance: auto;
+  background: white;
+  color: var(--foreground);
+  font-size: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--boundary);
+  border-radius: 16px;
+  min-height: 48px;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  font-weight: 600;
+}
+.sales-form .tick {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 12px;
+  cursor: pointer;
+}
+.sales-form input[type="checkbox"] {
+  width: 21px;
+  height: 21px;
+  flex: none;
+  accent-color: var(--blue-700);
+}
+.sales-form.period {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.quiet {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 12px;
+  padding-block: 34px;
+  color: var(--blue-700);
+}
+@media (hover: hover) {
+  button.sale-row:hover {
+    color: var(--primary);
+    transform: translateX(3px);
+  }
+}
+@media (max-width: 540px) {
+  .sales-bar > button {
+    padding-inline: 14px;
+  }
+  .facets button {
+    font-size: 13px;
+    padding-inline: 10px;
+  }
+  .sales .finder {
+    flex-basis: 145px;
+  }
+  .sales .initial {
+    width: 37px;
+    height: 37px;
+  }
+  .sales .sale-row {
+    gap: 7px;
+  }
+  .sales-form.period input {
+    font-size: 16px;
+    padding: 8px 4px;
+  }
+  .sales-actions {
+    gap: 6px;
+  }
+  .sales-actions button {
+    font-size: 14px;
+    padding-inline: 12px;
+  }
+  .sales h2 {
+    font-size: 18px;
+  }
+  .sales-form input[type="datetime-local"] {
+    -webkit-appearance: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button.sale-row:hover {
+    transform: none;
+  }
+}

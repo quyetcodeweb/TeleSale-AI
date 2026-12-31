@@ -15,14 +15,24 @@ enum OwnerStatus {
 }
 
 model User {
-  id           String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  loginName    String         @unique @map("login_name")
-  passwordHash String         @map("password_hash")
-  status       OwnerStatus    @default(ACTIVE)
-  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
-  settings     OwnerSettings?
-  sessions     Session[]
+  id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  loginName       String           @unique @map("login_name")
+  passwordHash    String           @map("password_hash")
+  status          OwnerStatus      @default(ACTIVE)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  settings        OwnerSettings?
+  sessions        Session[]
+  contacts        Contact[]
+  consentEvents   ConsentEvent[]
+  leads           Lead[]
+  leadStageEvents LeadStageEvent[]
+  interactions    Interaction[]
+  followUps       FollowUp[]
+  products        Product[]
+  offers          Offer[]
+  knowledgeItems  KnowledgeItem[]
+  salesResults    SalesResult[]
 
   @@map("users")
 }
@@ -64,4 +74,273 @@ model AuditEvent {
 
   @@index([actorId, occurredAt])
   @@map("audit_events")
+}
+
+enum ContactChannel {
+  CALL
+  CHAT
+  MEETING
+}
+
+enum ConsentAction {
+  GRANTED
+  WITHDRAWN
+}
+
+enum LeadSource {
+  FIELD
+  REFERRAL
+  SOCIAL
+  UNKNOWN
+}
+
+enum ServiceKind {
+  INTERNET
+  TV
+  CAMERA
+}
+
+enum LeadStage {
+  NEW
+  CONTACTED
+  CONSULTING
+  PENDING_DECISION
+  REGISTERED
+  INSTALLED
+  AFTER_SALES
+  LOST
+  CANCELLED
+}
+
+enum TaskStatus {
+  OPEN
+  DONE
+  CANCELLED
+}
+
+enum SaleStatus {
+  REGISTERED
+  INSTALLED
+  CANCELLED
+}
+
+enum KnowledgeClass {
+  INTERNAL
+  PUBLIC_APPROVED
+}
+
+model Contact {
+  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId       String         @map("owner_id") @db.Uuid
+  owner         User           @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version       Int            @default(1)
+  deletedAt     DateTime?      @map("deleted_at") @db.Timestamptz(3)
+  fixtureName   String         @map("fixture_name")
+  phoneLookup   String?        @map("phone_lookup")
+  contactMethod ContactChannel @map("contact_method")
+  tag           String
+  doNotContact  Boolean        @default(false) @map("do_not_contact")
+  consents      ConsentEvent[]
+  leads         Lead[]
+
+  @@unique([ownerId, id])
+  @@index([ownerId, createdAt])
+  @@map("contacts")
+}
+
+model ConsentEvent {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId   String   @map("owner_id") @db.Uuid
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  contactId     String         @map("contact_id") @db.Uuid
+  contact       Contact        @relation(fields: [ownerId, contactId], references: [ownerId, id], onDelete: Restrict)
+  purpose       String         @default("CONSULTATION")
+  action        ConsentAction
+  noticeVersion String         @default("M2-v1") @map("notice_version")
+  channel       ContactChannel
+  occurredAt    DateTime       @default(now()) @map("occurred_at") @db.Timestamptz(3)
+
+  @@unique([ownerId, id])
+  @@index([ownerId, contactId, occurredAt])
+  @@map("consent_events")
+}
+
+model Lead {
+  id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId         String           @map("owner_id") @db.Uuid
+  owner           User             @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version         Int              @default(1)
+  deletedAt       DateTime?        @map("deleted_at") @db.Timestamptz(3)
+  contactId       String           @map("contact_id") @db.Uuid
+  contact         Contact          @relation(fields: [ownerId, contactId], references: [ownerId, id], onDelete: Restrict)
+  serviceInterest ServiceKind      @map("service_interest")
+  sourceType      LeadSource       @map("source_type")
+  stage           LeadStage        @default(NEW)
+  urgent          Boolean
+  requested       Boolean
+  events          LeadStageEvent[]
+  interactions    Interaction[]
+  followUps       FollowUp[]
+  sales           SalesResult[]
+
+  @@unique([ownerId, id])
+  @@index([ownerId, stage])
+  @@index([ownerId, createdAt])
+  @@index([ownerId, contactId])
+  @@map("leads")
+}
+
+model LeadStageEvent {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId   String   @map("owner_id") @db.Uuid
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  leadId     String     @map("lead_id") @db.Uuid
+  lead       Lead       @relation(fields: [ownerId, leadId], references: [ownerId, id], onDelete: Restrict)
+  fromStage  LeadStage? @map("from_stage")
+  toStage    LeadStage  @map("to_stage")
+  reasonCode String     @map("reason_code")
+  occurredAt DateTime   @default(now()) @map("occurred_at") @db.Timestamptz(3)
+
+  @@unique([ownerId, id])
+  @@index([ownerId, leadId, occurredAt])
+  @@map("lead_stage_events")
+}
+
+model Interaction {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId   String   @map("owner_id") @db.Uuid
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  leadId     String         @map("lead_id") @db.Uuid
+  lead       Lead           @relation(fields: [ownerId, leadId], references: [ownerId, id], onDelete: Restrict)
+  kind       ContactChannel
+  outcome    String
+  happenedAt DateTime       @default(now()) @map("happened_at") @db.Timestamptz(3)
+
+  @@unique([ownerId, id])
+  @@index([ownerId, leadId, happenedAt])
+  @@map("interactions")
+}
+
+model FollowUp {
+  id          String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId     String         @map("owner_id") @db.Uuid
+  owner       User           @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version     Int            @default(1)
+  deletedAt   DateTime?      @map("deleted_at") @db.Timestamptz(3)
+  leadId      String         @map("lead_id") @db.Uuid
+  lead        Lead           @relation(fields: [ownerId, leadId], references: [ownerId, id], onDelete: Restrict)
+  dueAt       DateTime       @map("due_at") @db.Timestamptz(3)
+  channel     ContactChannel
+  status      TaskStatus     @default(OPEN)
+  completedAt DateTime?      @map("completed_at") @db.Timestamptz(3)
+
+  @@unique([ownerId, id])
+  @@index([ownerId, status, dueAt])
+  @@index([ownerId, leadId])
+  @@map("follow_ups")
+}
+
+model Product {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId     String        @map("owner_id") @db.Uuid
+  owner       User          @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version     Int           @default(1)
+  deletedAt   DateTime?     @map("deleted_at") @db.Timestamptz(3)
+  name        String
+  serviceType ServiceKind   @map("service_type")
+  description String
+  active      Boolean       @default(true)
+  offers      Offer[]
+  sales       SalesResult[]
+
+  @@unique([ownerId, id])
+  @@map("products")
+}
+
+model Offer {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId     String        @map("owner_id") @db.Uuid
+  owner       User          @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version     Int           @default(1)
+  deletedAt   DateTime?     @map("deleted_at") @db.Timestamptz(3)
+  productId   String        @map("product_id") @db.Uuid
+  product     Product       @relation(fields: [ownerId, productId], references: [ownerId, id], onDelete: Restrict)
+  priceVnd    Int           @map("price_vnd")
+  setupFeeVnd Int           @map("setup_fee_vnd")
+  terms       String
+  regionScope String        @map("region_scope")
+  validFrom   DateTime      @map("valid_from") @db.Timestamptz(3)
+  validTo     DateTime      @map("valid_to") @db.Timestamptz(3)
+  verifiedAt  DateTime?     @map("verified_at") @db.Timestamptz(3)
+  publicSafe  Boolean       @default(false) @map("public_safe")
+  sourceUrl   String        @map("source_url")
+  sales       SalesResult[]
+
+  @@unique([ownerId, id])
+  @@index([ownerId, productId])
+  @@map("offers")
+}
+
+model KnowledgeItem {
+  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId         String         @map("owner_id") @db.Uuid
+  owner           User           @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version         Int            @default(1)
+  deletedAt       DateTime?      @map("deleted_at") @db.Timestamptz(3)
+  title           String
+  approvedExcerpt String         @map("approved_excerpt")
+  sourceUrl       String         @map("source_url")
+  classification  KnowledgeClass
+  verifiedAt      DateTime?      @map("verified_at") @db.Timestamptz(3)
+  validUntil      DateTime       @map("valid_until") @db.Timestamptz(3)
+
+  @@unique([ownerId, id])
+  @@map("knowledge_items")
+}
+
+model SalesResult {
+  id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId      String     @map("owner_id") @db.Uuid
+  owner        User       @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version      Int        @default(1)
+  deletedAt    DateTime?  @map("deleted_at") @db.Timestamptz(3)
+  leadId       String     @map("lead_id") @db.Uuid
+  lead         Lead       @relation(fields: [ownerId, leadId], references: [ownerId, id], onDelete: Restrict)
+  productId    String     @map("product_id") @db.Uuid
+  product      Product    @relation(fields: [ownerId, productId], references: [ownerId, id], onDelete: Restrict)
+  offerId      String     @map("offer_id") @db.Uuid
+  offer        Offer      @relation(fields: [ownerId, offerId], references: [ownerId, id], onDelete: Restrict)
+  offerVersion Int        @map("offer_version")
+  priceVnd     Int        @map("price_vnd")
+  status       SaleStatus
+  registeredAt DateTime   @map("registered_at") @db.Timestamptz(3)
+  installedAt  DateTime?  @map("installed_at") @db.Timestamptz(3)
+
+  @@unique([ownerId, leadId])
+  @@unique([ownerId, id])
+  @@index([ownerId, installedAt])
+  @@map("sales_results")
 }

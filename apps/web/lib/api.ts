@@ -13,7 +13,7 @@ export class ApiFailure extends Error {
     super(message);
   }
 }
-async function call(path: string, options: RequestInit = {}) {
+export async function call(path: string, options: RequestInit = {}) {
   const response = await fetch("/api/v1" + path, {
     credentials: "same-origin",
     cache: "no-store",
@@ -37,6 +37,10 @@ export async function dashboard(): Promise<components["schemas"]["Demo"]> {
       pending: z.number(),
       appointments: z.array(
         z.object({
+          id: z.string(),
+          leadId: z.string(),
+          version: z.number(),
+          dueAt: z.string(),
           time: z.string(),
           title: z.string(),
           detail: z.string(),
@@ -54,10 +58,10 @@ export async function current(): Promise<Profile | null> {
     throw error;
   }
 }
-async function write(path: string, body?: Credentials) {
+export async function write(path: string, body?: object, method = "POST") {
   const { csrfToken } = challenge.parse(await call("/auth/csrf"));
   return call(path, {
-    method: "POST",
+    method,
     headers: { "Content-Type": "application/json", "x-csrf-token": csrfToken },
     body: JSON.stringify(body ?? {}),
   });

@@ -117,17 +117,83 @@ try {
       await page.locator("#login").fill("fixture");
       await page.locator("#password").fill(password);
       await page.locator(".submit").click();
-      await expect(page.locator(".meeting")).toHaveCount(6);
+      const button = (name) =>
+        page
+          .getByRole("button", { name, exact: true })
+          .filter({ visible: true })
+          .first();
+      const click = async (name) => button(name).click();
+      const dialog = page.locator("dialog");
+      const save = async () => {
+        await dialog.locator("[type=submit]").click();
+        await expect(dialog).toHaveCount(0);
+      };
+      const code = String(Math.floor(100000 + Math.random() * 899999));
+      await click("Thêm");
+      await click("Kho kiến thức");
+      await click("Thêm gói");
+      await dialog.locator("[name=code]").fill(code);
+      await save();
+      await page
+        .locator("section.box")
+        .filter({ hasText: "Gói mẫu " + code })
+        .getByText("Thêm ưu đãi")
+        .click();
+      await dialog.locator("[name=price]").fill("10000");
+      await dialog.locator("[name=verified]").check();
+      await save();
+      await click("Khách hàng");
+      await click("Thêm khách");
+      await dialog.locator("[name=code]").fill(code);
+      await dialog.locator("[name=digits]").fill(code);
+      await dialog.locator("[name=consent]").check();
+      await save();
+      await click("Thêm cơ hội");
+      await dialog.locator("[name=urgent]").check();
+      await save();
+      await click("Ghi trao đổi");
+      await save();
+      await click("Đặt hẹn");
+      const when = new Date(Date.now() + 7 * 3600000 - 60000)
+        .toISOString()
+        .slice(0, 16);
+      await dialog.locator("[name=when]").fill(when);
+      await save();
+      await snap("opportunity-phone");
+      await click("Đổi giai đoạn");
+      await dialog.locator("select").first().selectOption("REGISTERED");
+      await dialog
+        .locator("select[name=offer]")
+        .selectOption({ label: "Gói mẫu " + code + " · 10.000 ₫ · Mọi vùng" });
+      await dialog.locator("[name=verified]").check();
+      await save();
+      await click("Đổi giai đoạn");
+      await dialog.locator("select").first().selectOption("INSTALLED");
+      await dialog.locator("[name=verified]").check();
+      await save();
+      await expect(page.locator(".summary em")).toHaveText("Đã lắp đặt");
+      await click("Thêm");
+      await click("KPI");
+      await expect(page.locator(".percent")).toBeVisible();
+      await snap("report-phone");
+      await click("Khách hàng");
+      await page.getByRole("searchbox").fill(code);
+      await snap("crm-phone");
+      await click("Hôm nay");
+      const meeting = page
+        .locator(".meeting")
+        .filter({ hasText: "Khách mẫu " + code });
+      await expect(meeting).toHaveCount(1);
       await snap("today-phone");
       await page.locator(".switcher button").nth(1).click();
       await page.locator(".switcher button").nth(0).click();
       await page.locator(".switcher button").nth(1).click();
-      await expect(page.locator(".meeting")).toHaveCount(3);
-      await page.locator(".meeting").first().click();
+      await expect(meeting).toHaveCount(1);
+      await meeting.click();
       await expect(page.locator("dialog")).toBeVisible();
       await page.getByRole("button", { name: "Đóng" }).click();
       await page.reload();
-      await expect(page.locator(".meeting")).toHaveCount(6);
+      await expect(meeting).toHaveCount(1);
       for (const width of [390, 768, 1024, 1440]) {
         await page.setViewportSize({ width, height: 960 });
         await snap("today-" + width);
@@ -136,7 +202,22 @@ try {
       await expect(page.locator(".meeting")).toHaveCount(0);
       await expect(page.locator("h1")).toHaveText("Đang ngoại tuyến");
       await context.setOffline(false);
-      await expect(page.locator(".meeting")).toHaveCount(6);
+      await expect(meeting).toHaveCount(1);
+      await meeting.click();
+      await click("Xem cơ hội");
+      await click("Quay lại");
+      await page.getByRole("searchbox").fill(code);
+      await page
+        .locator(".sale-row")
+        .filter({ hasText: "Khách mẫu " + code })
+        .first()
+        .click();
+      await click("Rút đồng ý");
+      await dialog.locator("input[name=confirm]").check();
+      await save();
+      await expect(page.locator("p.blocked")).toBeVisible();
+      await click("Hôm nay");
+      await expect(meeting).toHaveCount(0);
       await page.locator(".rail .exit").click();
       await page.getByRole("button", { name: "Xác nhận đăng xuất" }).click();
       await expect(page.locator("#login")).toBeVisible();

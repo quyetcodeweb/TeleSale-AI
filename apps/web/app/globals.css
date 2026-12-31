@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./sales.css";
 
 :root {
   --blue-700: #174acf;

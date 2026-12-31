@@ -30,6 +30,10 @@ import { Brand, Dialog } from "./common";
 import { Button } from "./ui/button";
 import { ApiFailure, dashboard, feedback, signOut } from "@/lib/api";
 
+import { Customers } from "./sales/customers";
+import { Catalog } from "./sales/catalog";
+import { Report } from "./sales/report";
+import { TaskActions } from "./sales/forms";
 const nav = [
   { title: "Hôm nay", icon: LayoutDashboard },
   { title: "Bản đồ", icon: Map },
@@ -45,18 +49,23 @@ const nav = [
 const details: Record<string, string> = {
   "Bản đồ":
     "Khảo sát, ghim địa điểm và lưu lượt ghé ngoại tuyến sẽ có ở M3. Hiện tại ứng dụng chưa yêu cầu vị trí.",
-  "Khách hàng":
-    "Quản lý khách hàng, cơ hội và lịch chăm sóc sẽ có ở M2. Chưa nhập thông tin khách thật.",
   Marketing:
     "Hồ sơ kênh, soạn nội dung và duyệt bài thủ công sẽ có ở M4. Ứng dụng chưa kết nối mạng xã hội.",
-  "Kho kiến thức":
-    "Danh mục gói và thông tin sản phẩm có nguồn xác minh sẽ có ở M2.",
   "Hộp thư": "Ghi chú hội thoại được phép và nhắc trả lời sẽ có ở M4.",
-  KPI: "Báo cáo theo nguồn và số lượt tiếp cận sẽ có từ M2.",
   "Landing / QR": "Trang tư vấn và QR theo chiến dịch sẽ có ở M6.",
 };
 export function Dashboard() {
   const client = useQueryClient();
+  const [screen, show] = useState("Hôm nay");
+  const [start, setStart] = useState("");
+  function navigate(title: string, initial = "") {
+    if (["Hôm nay", "Khách hàng", "Kho kiến thức", "KPI"].includes(title)) {
+      setSheet("");
+      show(title);
+      setStart(initial);
+      window.scrollTo({ top: 0 });
+    } else setSheet(title);
+  }
   const [sheet, setSheet] = useState("");
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState("");
@@ -65,6 +74,7 @@ export function Dashboard() {
   const { data, error, refetch } = useQuery({
     queryKey: ["dashboard"],
     queryFn: dashboard,
+    refetchInterval: 60000,
   });
   useEffect(() => {
     if (error instanceof ApiFailure && error.status === 401)
@@ -104,7 +114,7 @@ export function Dashboard() {
   }).format(new Date());
   const meetings = data?.appointments ?? [];
   const done = meetings.filter((item) => item.done).length;
-  const chosen = meetings.find((entry) => entry.time === sheet);
+  const chosen = meetings.find((entry) => entry.id === sheet);
   const stats = [
     {
       name: "Lead mới",
@@ -128,10 +138,13 @@ export function Dashboard() {
   const navItem = ({ title, icon: Icon }: (typeof nav)[number]) => (
     <button
       key={title}
-      aria-current={title === "Hôm nay" ? "page" : undefined}
-      onClick={() =>
-        title === "Hôm nay" ? window.scrollTo({ top: 0 }) : setSheet(title)
+      aria-current={
+        title === screen ||
+        (title === "Thêm" && ["Kho kiến thức", "KPI"].includes(screen))
+          ? "page"
+          : undefined
       }
+      onClick={() => navigate(title)}
     >
       <Icon size={21} />
       {title}
@@ -162,7 +175,7 @@ export function Dashboard() {
         <header className="desk-header">
           <div>
             <p className="date">{date}</p>
-            <h1>Hôm nay</h1>
+            <h1>{screen}</h1>
           </div>
           <div className="flex items-center gap-3">
             <span className="sample">Dữ liệu mẫu</span>
@@ -181,7 +194,17 @@ export function Dashboard() {
             Chưa lưu được giao diện ngoại tuyến. Hãy kiểm tra chứng chỉ HTTPS.
           </p>
         )}
-        {error ? (
+        {screen === "Khách hàng" ? (
+          <Customers
+            key={start}
+            start={start}
+            goCatalog={() => navigate("Kho kiến thức")}
+          />
+        ) : screen === "Kho kiến thức" ? (
+          <Catalog />
+        ) : screen === "KPI" ? (
+          <Report />
+        ) : error ? (
           <section className="box">
             <p role="alert">{feedback(error)}</p>
             <Button onClick={() => refetch()}>Thử lại</Button>
@@ -223,7 +246,9 @@ export function Dashboard() {
                     cx="60"
                     cy="60"
                     r="51"
-                    strokeDasharray={(100 * done) / meetings.length + " 100"}
+                    strokeDasharray={
+                      (100 * done) / (meetings.length || 1) + " 100"
+                    }
                   />
                 </svg>
                 <strong>
@@ -237,7 +262,7 @@ export function Dashboard() {
                 <button
                   className="stat box"
                   key={name}
-                  onClick={() => setSheet(target)}
+                  onClick={() => navigate(target)}
                 >
                   <span className="chip-icon">
                     <Icon size={21} />
@@ -266,6 +291,21 @@ export function Dashboard() {
                     ))}
                   </div>
                 </div>
+                {!meetings.some(
+                  (m) =>
+                    filter === "Tất cả" || m.done === (filter === "Đã xong"),
+                ) && (
+                  <div className="quiet">
+                    <CalendarClock size={27} />
+                    <p>Chưa có lịch trong mục này.</p>
+                    <Button
+                      variant="soft"
+                      onClick={() => navigate("Khách hàng")}
+                    >
+                      Xem khách hàng
+                    </Button>
+                  </div>
+                )}
                 {meetings
                   .filter(
                     (item) =>
@@ -283,8 +323,8 @@ export function Dashboard() {
                     return (
                       <button
                         className="meeting"
-                        key={item.time}
-                        onClick={() => setSheet(item.time)}
+                        key={item.id}
+                        onClick={() => setSheet(item.id)}
                       >
                         <time>{item.time}</time>
                         <span
@@ -308,15 +348,19 @@ export function Dashboard() {
               </section>
               <section className="box quick">
                 <h2>Thao tác nhanh</h2>
-                <p>Chưa khả dụng trong bản thử</p>
-                {["Thêm khách hàng", "Tạo lượt khảo sát", "Soạn bài đăng"].map(
-                  (text) => (
-                    <Button key={text} disabled variant="soft">
-                      <Plus size={17} />
-                      {text}
-                    </Button>
-                  ),
-                )}
+                <p>Sử dụng dữ liệu mô phỏng</p>
+                {["Thêm khách hàng", "Kho kiến thức", "KPI"].map((text, i) => (
+                  <Button
+                    key={text}
+                    variant="soft"
+                    onClick={() =>
+                      i === 0 ? navigate("Khách hàng", "add") : navigate(text)
+                    }
+                  >
+                    <Plus size={17} />
+                    {text}
+                  </Button>
+                ))}
                 <div className="lock-note">
                   <ShieldCheck size={18} /> Chế độ riêng tư
                 </div>
@@ -336,6 +380,15 @@ export function Dashboard() {
           {chosen ? (
             <>
               <p>{chosen.detail}</p>
+              {!chosen.done && (
+                <TaskActions task={chosen} close={() => setSheet("")} />
+              )}
+              <Button
+                variant="soft"
+                onClick={() => navigate("Khách hàng", "lead/" + chosen.leadId)}
+              >
+                Xem cơ hội
+              </Button>
               <span className="flex items-center gap-2 font-bold">
                 <BadgeCheck size={19} />
                 {chosen.done ? "Đã xong" : "Chờ xử lý"} · Dữ liệu mẫu

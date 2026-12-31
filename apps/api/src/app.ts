@@ -14,6 +14,7 @@ type ServerOptions = { key: Buffer; cert: Buffer };
 import type { Response, NextFunction } from "express";
 import helmet from "helmet";
 import { DashboardModule } from "./modules/dashboard.js";
+import { SalesModule } from "./modules/sales.js";
 import { sameWifi, runtime } from "./config.js";
 import { DatabaseModule } from "./db.js";
 import { HealthModule } from "./modules/health.js";
@@ -57,6 +58,7 @@ class ErrorFilter implements ExceptionFilter {
     AuthModule,
     SettingsModule,
     DashboardModule,
+    SalesModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: SecurityGuard }],
 })

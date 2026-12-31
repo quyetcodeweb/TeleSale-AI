@@ -1,0 +1,240 @@
+import { z } from "zod";
+import { call, write } from "./api";
+import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
+
+export const channels = {
+  CALL: "Điện thoại",
+  CHAT: "Tin nhắn",
+  MEETING: "Gặp mặt",
+};
+export const tags = { HOME: "Gia đình", SHOP: "Cửa hàng", OFFICE: "Văn phòng" };
+export const services = {
+  INTERNET: "Internet",
+  TV: "Truyền hình",
+  CAMERA: "Camera",
+};
+export const sources = {
+  FIELD: "Thị trường",
+  REFERRAL: "Giới thiệu",
+  SOCIAL: "Mạng xã hội",
+  UNKNOWN: "Chưa rõ",
+};
+export const stages = {
+  NEW: "Mới",
+  CONTACTED: "Đã liên hệ",
+  CONSULTING: "Đang tư vấn",
+  PENDING_DECISION: "Chờ quyết định",
+  REGISTERED: "Đã đăng ký",
+  INSTALLED: "Đã lắp đặt",
+  AFTER_SALES: "Sau bán hàng",
+  LOST: "Không thành công",
+  CANCELLED: "Đã hủy",
+};
+export const outcomes = {
+  ANSWERED: "Đã trao đổi",
+  BUSY: "Bận",
+  NO_ANSWER: "Không nghe máy",
+  REQUESTED: "Yêu cầu tư vấn",
+};
+export const articles = {
+  INSTALLATION: "Lắp đặt",
+  EQUIPMENT: "Thiết bị",
+  SUPPORT: "Chăm sóc",
+};
+const entity = z.object({ id: z.string(), version: z.number() });
+export const contact = entity.extend({
+  fixtureName: z.string(),
+  phoneLookup: z.string(),
+  contactMethod: z.enum(channelsKeys()),
+  tag: z.enum(["HOME", "SHOP", "OFFICE"]),
+  doNotContact: z.boolean(),
+});
+function channelsKeys() {
+  return ["CALL", "CHAT", "MEETING"] as const;
+}
+const task = entity.extend({
+  channel: z.enum(channelsKeys()),
+  status: z.enum(["OPEN", "DONE", "CANCELLED"]),
+  dueAt: z.string(),
+});
+const kind = z.enum(["INTERNET", "TV", "CAMERA"]);
+const stage = z.enum([
+  "NEW",
+  "CONTACTED",
+  "CONSULTING",
+  "PENDING_DECISION",
+  "REGISTERED",
+  "INSTALLED",
+  "AFTER_SALES",
+  "LOST",
+  "CANCELLED",
+]);
+const lead = entity.extend({
+  contact,
+  serviceInterest: kind,
+  sourceType: z.enum(["FIELD", "REFERRAL", "SOCIAL", "UNKNOWN"]),
+  urgent: z.boolean(),
+  requested: z.boolean(),
+  stage,
+  score: z.number(),
+  reasons: z.array(z.string()),
+  followUps: z.array(task),
+});
+const detail = lead.extend({
+  events: z.array(
+    z.object({
+      toStage: stage,
+      occurredAt: z.string(),
+      reasonCode: z.string(),
+    }),
+  ),
+  interactions: z.array(
+    z.object({
+      kind: z.enum(channelsKeys()),
+      outcome: z.enum(["ANSWERED", "BUSY", "NO_ANSWER", "REQUESTED"]),
+      happenedAt: z.string(),
+    }),
+  ),
+  sales: z.array(z.object({ priceVnd: z.number(), status: z.string() })),
+});
+const offer = entity.extend({
+  priceVnd: z.number(),
+  setupFeeVnd: z.number(),
+  terms: z.string(),
+  sourceUrl: z.string(),
+  regionScope: z.string(),
+  validFrom: z.string(),
+  validTo: z.string(),
+  verifiedAt: z.string().nullable(),
+});
+const product = entity.extend({
+  name: z.string(),
+  active: z.boolean(),
+  serviceType: kind,
+  offers: z.array(offer),
+});
+const article = entity.extend({
+  title: z.enum(["INSTALLATION", "EQUIPMENT", "SUPPORT"]),
+  approvedExcerpt: z.string(),
+  sourceUrl: z.string(),
+  verifiedAt: z.string().nullable(),
+  validUntil: z.string(),
+  classification: z.string(),
+});
+const report = z.object({
+  leads: z.number(),
+  installed: z.number(),
+  done: z.number(),
+  converted: z.number(),
+  conversion: z.number().nullable(),
+  cutoff: z.string(),
+  sources: z.array(
+    z.object({
+      source: z.enum(["FIELD", "REFERRAL", "SOCIAL", "UNKNOWN"]),
+      total: z.number(),
+      converted: z.number(),
+    }),
+  ),
+});
+export const valid = (o: z.infer<typeof offer>) =>
+  !!o.verifiedAt &&
+  Date.parse(o.validFrom) <= Date.now() &&
+  Date.now() < Date.parse(o.validTo);
+export const stamp = (iso: string) =>
+  new Date(iso).toLocaleString("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    dateStyle: "short",
+    timeStyle: "short",
+  });
+export const localTime = (ms = Date.now()) =>
+  new Date(ms + 25200000).toISOString().slice(0, 16);
+export const money = (n: number) => n.toLocaleString("vi-VN") + " ₫";
+export type Contact = z.infer<typeof contact>;
+export type Lead = z.infer<typeof detail>;
+export type Product = z.infer<typeof product>;
+export type Offer = z.infer<typeof offer>;
+export type Article = z.infer<typeof article>;
+
+async function list<T extends { id: string }>(
+  path: string,
+  schema: z.ZodType<T>,
+) {
+  const rows: T[] = [];
+  for (;;) {
+    const cursor = rows.at(-1)?.id;
+    const result: T[] = z
+      .array(schema)
+      .parse(
+        await call(path + "?limit=100" + (cursor ? "&cursor=" + cursor : "")),
+      );
+    rows.push(...result);
+    if (result.length < 100) return rows;
+  }
+}
+export function useCustomers() {
+  return useQuery({
+    queryKey: ["sales", "customers"],
+    queryFn: async () => {
+      const [people, opportunities] = await Promise.all([
+        list("/contacts", contact),
+        list("/leads", lead),
+      ]);
+      return { people, opportunities };
+    },
+  });
+}
+export function useLead(id: string) {
+  return useQuery({
+    queryKey: ["sales", "lead", id],
+    queryFn: async () => detail.parse(await call("/leads/" + id)),
+  });
+}
+export function useCatalog() {
+  return useQuery({
+    queryKey: ["sales", "catalog"],
+    queryFn: async () => {
+      const [products, knowledge] = await Promise.all([
+        list("/products", product),
+        list("/knowledge", article),
+      ]);
+      return { products, knowledge };
+    },
+  });
+}
+export function useReport(from: string, to: string) {
+  return useQuery({
+    queryKey: ["sales", "reports", from, to],
+    queryFn: async () =>
+      report.parse(await call("/reports/summary?from=" + from + "&to=" + to)),
+    enabled: !!from && !!to,
+  });
+}
+export function useSave() {
+  const client = useQueryClient();
+  return useMutation({
+    retry: false,
+    networkMode: "always",
+    mutationFn: (fn: () => Promise<unknown>) => fn(),
+    onSuccess: async () => {
+      await Promise.all(
+        ["sales", "dashboard"].map((key) =>
+          client.invalidateQueries({ queryKey: [key] }),
+        ),
+      );
+    },
+    onError: () => {
+      void client.invalidateQueries({ queryKey: ["sales"] });
+    },
+  });
+}
+export function changeTask(
+  task: { id: string; version: number },
+  status: string,
+  dueAt?: string,
+) {
+  return write(
+    "/follow-ups/" + task.id,
+    { status, dueAt, baseVersion: task.version },
+    "PATCH",
+  );
+}

@@ -94,7 +94,13 @@ export async function openField() {
   });
 }
 export async function lockField() {
-  await db.meta.delete("enabled");
+  await db.transaction("rw", db.meta, db.outbox, db.items, async () => {
+    await db.meta.delete("enabled");
+    if ((await db.outbox.count()) === 0) {
+      await db.items.clear();
+      await db.meta.delete("cursor");
+    }
+  });
 }
 export async function allowed() {
   return Number((await db.meta.get("enabled"))?.value) > Date.now();
@@ -254,16 +260,25 @@ async function pull() {
     const data: { changes: Change[]; nextCursor: string; hasMore: boolean } =
       await call("/sync/pull?limit=100&cursor=" + cursor);
     await db.transaction("rw", db.items, db.outbox, db.meta, async () => {
+      if (!(await allowed())) throw new ApiFailure(401, "Cần đăng nhập lại.");
       if (((await db.meta.get("cursor"))?.value ?? "0") !== cursor) return;
-      for (const c of data.changes) {
-        if (c.action === "DELETE") {
-          await db.items.delete(c.id);
-          await db.outbox
-            .where("entityId")
-            .equals(c.id)
-            .modify({ problem: "REMOVED" });
-        } else if (c.record) await db.items.put(project(c));
+      // The server returns the current snapshot for each journal entry.
+      // Apply the latest row per ID in one IndexedDB batch on WebKit.
+      const latest = new Map(data.changes.map((c) => [c.id, c]));
+      const removed: string[] = [],
+        rows: Row[] = [];
+      for (const c of latest.values()) {
+        if (c.action === "DELETE") removed.push(c.id);
+        else if (c.record) rows.push(project(c));
       }
+      if (removed.length) {
+        await db.items.bulkDelete(removed);
+        await db.outbox
+          .where("entityId")
+          .anyOf(removed)
+          .modify({ problem: "REMOVED" });
+      }
+      if (rows.length) await db.items.bulkPut(rows);
       await db.meta.put({ id: "cursor", value: data.nextCursor });
     });
     if (!data.hasMore) return;

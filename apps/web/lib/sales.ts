@@ -44,7 +44,10 @@ export const articles = {
 const entity = z.object({ id: z.string(), version: z.number() });
 export const contact = entity.extend({
   fixtureName: z.string(),
-  phoneLookup: z.string(),
+  phoneLookup: z.string().nullable(),
+  name: z.string().optional(),
+  phone: z.string().optional(),
+  retireAt: z.string().optional(),
   contactMethod: z.enum(channelsKeys()),
   tag: z.enum(["HOME", "SHOP", "OFFICE"]),
   doNotContact: z.boolean(),
@@ -123,6 +126,12 @@ const article = entity.extend({
   classification: z.string(),
 });
 const report = z.object({
+  days: z.array(
+    z.object({ date: z.string(), visits: z.number(), leads: z.number() }),
+  ),
+  areas: z.array(
+    z.object({ id: z.string(), name: z.string(), visits: z.number() }),
+  ),
   leads: z.number(),
   installed: z.number(),
   visits: z.number(),
@@ -205,12 +214,24 @@ export function useCatalog() {
     },
   });
 }
-export function useReport(from: string, to: string) {
+export function useReport(
+  from: string,
+  to: string,
+  source: string,
+  territoryId: string,
+) {
+  const params = new URLSearchParams({ from, to });
+  if (source) params.set("source", source);
+  if (territoryId) params.set("territoryId", territoryId);
   return useQuery({
-    queryKey: ["sales", "reports", from, to],
+    queryKey: ["sales", "reports", from, to, source, territoryId],
     queryFn: async () =>
-      report.parse(await call("/reports/summary?from=" + from + "&to=" + to)),
-    enabled: !!from && !!to,
+      report.parse(await call("/reports/summary?" + params.toString())),
+    enabled:
+      !!from &&
+      !!to &&
+      from <= to &&
+      Date.parse(to) - Date.parse(from) <= 365 * 86400000,
   });
 }
 export function useSave(publicationsOnly = false) {

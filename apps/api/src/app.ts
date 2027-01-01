@@ -10,6 +10,7 @@ import { APP_GUARD, NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { randomUUID } from "node:crypto";
+import { CrmPolicy } from "./modules/crm/privacy.js";
 type ServerOptions = { key: Buffer; cert: Buffer };
 import type { Response, NextFunction } from "express";
 import helmet from "helmet";
@@ -64,7 +65,7 @@ class ErrorFilter implements ExceptionFilter {
     FieldModule,
     MarketingModule,
   ],
-  providers: [{ provide: APP_GUARD, useClass: SecurityGuard }],
+  providers: [CrmPolicy, { provide: APP_GUARD, useClass: SecurityGuard }],
 })
 class AppModule {}
 export async function createApp(httpsOptions?: ServerOptions) {

@@ -226,6 +226,68 @@
         ]
       }
     },
+    "/api/v1/audit": {
+      "get": {
+        "operationId": "AuditController_recent",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "object"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Audit"
+        ]
+      }
+    },
+    "/api/v1/audit/revoke-others": {
+      "post": {
+        "operationId": "AuditController_revokeOthers",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Audit"
+        ]
+      }
+    },
     "/api/v1/dashboard": {
       "get": {
         "operationId": "DashboardController_summary",
@@ -1370,6 +1432,31 @@
             "required": false,
             "in": "query",
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "description": "Nguồn đầu tiên của cơ hội, áp dụng cho CRM",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "FIELD",
+                "REFERRAL",
+                "SOCIAL",
+                "UNKNOWN"
+              ]
+            }
+          },
+          {
+            "name": "territoryId",
+            "required": false,
+            "in": "query",
+            "description": "Khu vực khảo sát",
+            "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -3582,6 +3669,64 @@
           "aiDailyLimit"
         ]
       },
+      "AuditRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "LOGIN",
+              "LOGOUT",
+              "REVOKE_ALL",
+              "REVOKE_OTHERS",
+              "SETTINGS",
+              "DISABLE_PUBLISHING",
+              "CONSENT_GRANTED",
+              "CONSENT_WITHDRAWN",
+              "CONTACT_GRANTED",
+              "CONTACT_ERASE",
+              "CONTACT_EXPIRE",
+              "PUBLICATION_APPROVE",
+              "PUBLICATION_REVOKE",
+              "PUBLICATION_CONFIRM"
+            ]
+          },
+          "occurredAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "occurredAt"
+        ]
+      },
+      "Activity": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditRow"
+            }
+          },
+          "otherSessions": {
+            "type": "number"
+          },
+          "cloud": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "events",
+          "otherSessions",
+          "cloud"
+        ]
+      },
       "Appointment": {
         "type": "object",
         "properties": {
@@ -3624,6 +3769,13 @@
       "Demo": {
         "type": "object",
         "properties": {
+          "privateCrm": {
+            "type": "boolean"
+          },
+          "crmRetentionDays": {
+            "type": "number",
+            "nullable": true
+          },
           "leads": {
             "type": "number"
           },
@@ -3641,6 +3793,8 @@
           }
         },
         "required": [
+          "privateCrm",
+          "crmRetentionDays",
           "leads",
           "visits",
           "pending",
@@ -3660,6 +3814,16 @@
             "type": "string"
           },
           "phoneLookup": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "retireAt": {
             "type": "string"
           },
           "contactMethod": {
@@ -3706,6 +3870,9 @@
             "type": "string",
             "example": "0000000001"
           },
+          "name": {
+            "type": "string"
+          },
           "fixtureName": {
             "type": "string"
           },
@@ -3731,7 +3898,6 @@
         },
         "required": [
           "phone",
-          "fixtureName",
           "contactMethod",
           "tag",
           "consent"
@@ -3743,6 +3909,9 @@
           "phone": {
             "type": "string",
             "example": "0000000001"
+          },
+          "name": {
+            "type": "string"
           },
           "fixtureName": {
             "type": "string"
@@ -3769,7 +3938,6 @@
         },
         "required": [
           "phone",
-          "fixtureName",
           "contactMethod",
           "tag",
           "baseVersion"

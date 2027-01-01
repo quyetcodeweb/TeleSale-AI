@@ -35,6 +35,8 @@ export async function dashboard(): Promise<components["schemas"]["Demo"]> {
   return z
     .object({
       leads: z.number(),
+      crmRetentionDays: z.number().int().positive().nullable(),
+      privateCrm: z.boolean(),
       visits: z.number(),
       pending: z.number(),
       appointments: z.array(

@@ -132,6 +132,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AuditController_recent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit/revoke-others": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AuditController_revokeOthers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard": {
         parameters: {
             query?: never;
@@ -1040,6 +1072,18 @@ export interface components {
         Limit: {
             aiDailyLimit: number;
         };
+        AuditRow: {
+            id: string;
+            /** @enum {string} */
+            action: "LOGIN" | "LOGOUT" | "REVOKE_ALL" | "REVOKE_OTHERS" | "SETTINGS" | "DISABLE_PUBLISHING" | "CONSENT_GRANTED" | "CONSENT_WITHDRAWN" | "CONTACT_GRANTED" | "CONTACT_ERASE" | "CONTACT_EXPIRE" | "PUBLICATION_APPROVE" | "PUBLICATION_REVOKE" | "PUBLICATION_CONFIRM";
+            /** Format: date-time */
+            occurredAt: string;
+        };
+        Activity: {
+            events: components["schemas"]["AuditRow"][];
+            otherSessions: number;
+            cloud: boolean;
+        };
         Appointment: {
             id: string;
             leadId: string;
@@ -1051,6 +1095,8 @@ export interface components {
             done: boolean;
         };
         Demo: {
+            privateCrm: boolean;
+            crmRetentionDays: number | null;
             leads: number;
             visits: number;
             pending: number;
@@ -1060,7 +1106,10 @@ export interface components {
             id: string;
             version: number;
             fixtureName: string;
-            phoneLookup: string;
+            phoneLookup: string | null;
+            name?: string;
+            phone?: string;
+            retireAt?: string;
             /** @enum {string} */
             contactMethod: "CALL" | "CHAT" | "MEETING";
             tag: string;
@@ -1073,7 +1122,8 @@ export interface components {
         NewContact: {
             /** @example 0000000001 */
             phone: string;
-            fixtureName: string;
+            name?: string;
+            fixtureName?: string;
             /** @enum {string} */
             contactMethod: "CALL" | "CHAT" | "MEETING";
             /** @enum {string} */
@@ -1083,7 +1133,8 @@ export interface components {
         EditContact: {
             /** @example 0000000001 */
             phone: string;
-            fixtureName: string;
+            name?: string;
+            fixtureName?: string;
             /** @enum {string} */
             contactMethod: "CALL" | "CHAT" | "MEETING";
             /** @enum {string} */
@@ -1551,6 +1602,45 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Settings"];
                 };
+            };
+        };
+    };
+    AuditController_recent: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: Record<string, never>;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Activity"];
+                };
+            };
+        };
+    };
+    AuditController_revokeOthers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -2204,6 +2294,10 @@ export interface operations {
             query?: {
                 from?: string;
                 to?: string;
+                /** @description Nguồn đầu tiên của cơ hội, áp dụng cho CRM */
+                source?: "FIELD" | "REFERRAL" | "SOCIAL" | "UNKNOWN";
+                /** @description Khu vực khảo sát */
+                territoryId?: string;
             };
             header?: never;
             path?: never;

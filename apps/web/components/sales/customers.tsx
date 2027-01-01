@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   Plus,
@@ -20,14 +21,16 @@ import {
   useCustomers,
   type Contact,
 } from "@/lib/sales";
-import { write } from "@/lib/api";
+import { call, write } from "@/lib/api";
 import { Choice, Tick, Form, Waiting } from "./forms";
 import { Opportunity } from "./opportunity";
 function ContactForm({
+  retention,
   person,
   close,
   pick,
 }: {
+  retention: number | "MANUAL" | null;
   person?: Contact;
   close: () => void;
   pick: (id: string) => void;
@@ -40,9 +43,13 @@ function ContactForm({
       after={(r) => pick(contact.parse(r).id)}
       save={async (f) => {
         const body = {
-          fixtureName: "Khách mẫu " + f("code"),
+          ...(retention
+            ? { name: f("name").trim() }
+            : { fixtureName: "Khách mẫu " + f("code") }),
           tag: f("tag"),
-          phone: person?.phoneLookup ?? "0000" + f("digits"),
+          phone: retention
+            ? (person?.phone ?? f("phone"))
+            : (person?.phoneLookup ?? "0000" + f("digits")),
           contactMethod: person?.contactMethod ?? f("method"),
         };
         if (person)
@@ -63,34 +70,79 @@ function ContactForm({
         return write("/contacts", { ...body, consent: f("consent") === "on" });
       }}
     >
-      <p>Chỉ dùng mã giả để thử quy trình. Không nhập thông tin khách thật.</p>
-      <label>
-        Mã khách mẫu
-        <input
-          required
-          name="code"
-          inputMode="numeric"
-          pattern="[0-9]{1,6}"
-          maxLength={6}
-          defaultValue={person?.fixtureName.split(" ").at(-1)}
-          placeholder="Ví dụ 01"
-        />
-      </label>
-      {!person && (
+      {retention ? (
         <>
+          <p>
+            Chỉ nhập thông tin khách đã đồng ý tư vấn và lưu tại Singapore.{" "}
+            {retention === "MANUAL"
+              ? "Xóa khi hết mục đích tư vấn hoặc khách yêu cầu."
+              : "Hạn lưu " + retention + " ngày từ khi tạo."}{" "}
+            Không gửi hồ sơ sang AI.
+          </p>
           <label>
-            Số mô phỏng · 6 chữ số sau 0000
+            Họ tên
             <input
-              name="digits"
+              name="name"
               required
-              pattern="[0-9]{6}"
-              maxLength={6}
-              inputMode="numeric"
-              placeholder="000001"
-              onChange={() => setDuplicate(undefined)}
+              autoComplete="off"
+              maxLength={128}
+              defaultValue={person?.name}
+              placeholder="Họ tên khách hàng"
             />
           </label>
-          <Choice title="Kênh được phép" name="method" items={channels} />
+          {!person && (
+            <>
+              <label>
+                Số di động Việt Nam
+                <input
+                  name="phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="off"
+                  placeholder="Bắt đầu bằng 0 hoặc +84"
+                  required
+                  maxLength={24}
+                  onChange={() => setDuplicate(undefined)}
+                />
+              </label>
+              <Choice title="Kênh được phép" name="method" items={channels} />
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          <p>
+            Chỉ dùng mã giả để thử quy trình. Không nhập thông tin khách thật.
+          </p>
+          <label>
+            Mã khách mẫu
+            <input
+              required
+              name="code"
+              inputMode="numeric"
+              pattern="[0-9]{1,6}"
+              maxLength={6}
+              defaultValue={person?.fixtureName.split(" ").at(-1)}
+              placeholder="Ví dụ 01"
+            />
+          </label>
+          {!person && (
+            <>
+              <label>
+                Số mô phỏng · 6 chữ số sau 0000
+                <input
+                  name="digits"
+                  required
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  inputMode="numeric"
+                  placeholder="000001"
+                  onChange={() => setDuplicate(undefined)}
+                />
+              </label>
+              <Choice title="Kênh được phép" name="method" items={channels} />
+            </>
+          )}
         </>
       )}
       <Choice title="Nhóm khách" name="tag" items={tags} value={person?.tag} />
@@ -98,13 +150,17 @@ function ContactForm({
         <Tick
           name="consent"
           required
-          title="Khách mẫu đã đồng ý tư vấn qua kênh đã chọn."
+          title={
+            retention
+              ? "Khách đã đồng ý lưu hồ sơ tại Singapore và tư vấn qua kênh đã chọn."
+              : "Khách mẫu đã đồng ý tư vấn qua kênh đã chọn."
+          }
         />
       )}
       {duplicate && (
         <div role="alert">
-          Số này đã có trong hồ sơ {duplicate.fixtureName}. Giữ nguyên hồ sơ và
-          gắn cơ hội vào đó?
+          Số này đã có trong hồ sơ {duplicate.name ?? duplicate.fixtureName}.
+          Giữ nguyên hồ sơ và gắn cơ hội vào đó?
           <Button
             type="button"
             variant="soft"
@@ -121,9 +177,11 @@ function ContactForm({
   );
 }
 export function Customers({
+  retention,
   start,
   goCatalog,
 }: {
+  retention: number | "MANUAL" | null;
   start: string;
   goCatalog: () => void;
 }) {
@@ -136,6 +194,13 @@ export function Customers({
   const [query, search] = useState("");
   const [filter, change] = useState("all");
   const data = useCustomers();
+  const detail = useQuery({
+    queryKey: ["sales", "contact", selected],
+    enabled: !!selected && !!retention,
+    queryFn: async () => contact.parse(await call("/contacts/" + selected)),
+    gcTime: 0,
+    retry: false,
+  });
   const close = () => setPane("");
   if (leadId)
     return (
@@ -143,12 +208,19 @@ export function Customers({
     );
   if (!data.data || data.error) return <Waiting error={data.error} />;
   const { people, opportunities } = data.data;
-  const person = people.find((c) => c.id === selected);
+  const selectedRow = people.find((c) => c.id === selected);
+  const person =
+    retention && selectedRow
+      ? detail.data?.version === selectedRow.version
+        ? detail.data
+        : selectedRow
+      : selectedRow;
   const term = query.trim().toLowerCase();
   const rows = people.filter(
     (c) =>
-      (c.fixtureName.toLowerCase().includes(term) ||
-        c.phoneLookup.includes(term)) &&
+      ((c.name ?? c.fixtureName).toLowerCase().includes(term) ||
+        c.fixtureName.toLowerCase().includes(term) ||
+        (c.phone ?? c.phoneLookup ?? "").includes(term)) &&
       (filter === "all" || c.doNotContact === (filter === "blocked")),
   );
   const ops = opportunities.filter((l) => l.contact.id === selected);
@@ -162,7 +234,10 @@ export function Customers({
               <input
                 type="search"
                 aria-label="Tìm khách"
-                placeholder="Tìm tên hoặc số mẫu"
+                autoComplete="off"
+                placeholder={
+                  retention ? "Tên, mã hoặc 4 số cuối" : "Tìm tên hoặc số mẫu"
+                }
                 value={query}
                 onChange={(e) => search(e.target.value)}
               />
@@ -191,7 +266,11 @@ export function Customers({
             <section className="box quiet">
               <UserRoundPlus size={34} />
               <h2>
-                {people.length ? "Không có kết quả" : "Bắt đầu với khách mẫu"}
+                {people.length
+                  ? "Không có kết quả"
+                  : retention
+                    ? "Thêm khách hàng đầu tiên"
+                    : "Bắt đầu với khách mẫu"}
               </h2>
               <p>
                 {people.length
@@ -212,11 +291,13 @@ export function Customers({
                     key={c.id}
                     onClick={() => pick(c.id)}
                   >
-                    <span className="initial">{c.fixtureName.slice(-2)}</span>
+                    <span className="initial">
+                      {c.name?.slice(0, 1) ?? c.fixtureName.slice(-2)}
+                    </span>
                     <span>
-                      <b>{c.fixtureName}</b>
+                      <b>{c.name ?? c.fixtureName}</b>
                       <small>
-                        {tags[c.tag]} · {c.phoneLookup}
+                        {tags[c.tag]} · {c.phone ?? c.phoneLookup}
                       </small>
                     </span>
                     <em className={c.doNotContact ? "blocked" : ""}>
@@ -272,9 +353,20 @@ export function Customers({
             Danh bạ
           </Button>
           <section className="box summary">
-            <h2>{person.fixtureName}</h2>
+            <h2>{person.name ?? person.fixtureName}</h2>
+            {person.name && !person.retireAt && (
+              <small>{person.fixtureName} · CRM trực tuyến</small>
+            )}
+            {person.retireAt && (
+              <small>
+                {person.fixtureName} · Hạn lưu {stamp(person.retireAt)}
+              </small>
+            )}
+            {detail.error && (
+              <p role="alert">Không thể mở chi tiết hồ sơ. Hãy tải lại.</p>
+            )}
             <p>
-              {tags[person.tag]} · {person.phoneLookup}
+              {tags[person.tag]} · {person.phone ?? person.phoneLookup}
             </p>
             <p className={person.doNotContact ? "blocked" : "consented"}>
               <ShieldCheck size={18} />
@@ -284,7 +376,11 @@ export function Customers({
             </p>
             <div className="sales-actions">
               {!person.doNotContact && (
-                <Button variant="soft" onClick={() => setPane("edit")}>
+                <Button
+                  variant="soft"
+                  disabled={!!retention && !person.phone?.startsWith("+84")}
+                  onClick={() => setPane("edit")}
+                >
                   Sửa hồ sơ
                 </Button>
               )}
@@ -393,15 +489,20 @@ export function Customers({
               after={() => pick("")}
             >
               <p>
-                Gỡ thông tin khách mẫu và các cơ hội khỏi danh sách, hủy lịch
-                đang mở. Thao tác không thể hoàn tác.
+                Gỡ thông tin liên hệ và các cơ hội khỏi danh sách, hủy lịch đang
+                mở. Thao tác không thể hoàn tác.
               </p>
             </Form>
           )}
         </>
       )}
       {(pane === "add" || pane === "edit") && (
-        <ContactForm person={person} pick={pick} close={close} />
+        <ContactForm
+          retention={retention}
+          person={person}
+          pick={pick}
+          close={close}
+        />
       )}
     </div>
   );

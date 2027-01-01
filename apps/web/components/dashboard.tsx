@@ -38,6 +38,7 @@ import { Marketing, Inbox } from "./marketing/studio";
 import { Field } from "./field/field";
 import { useFieldSync } from "@/lib/field-sync";
 import { lockField } from "@/lib/field";
+import { Privacy, PendingDrafts } from "./privacy";
 const nav = [
   { title: "Hôm nay", icon: LayoutDashboard },
   { title: "Bản đồ", icon: Map },
@@ -113,7 +114,8 @@ export function Dashboard() {
       }
     }
     await lockField().catch(() => {});
-    client.removeQueries({ queryKey: ["dashboard"] });
+    client.removeQueries({ predicate: (q) => q.queryKey[0] !== "session" });
+    client.getMutationCache().clear();
     client.setQueryData(["session"], null);
   }
   const date = new Intl.DateTimeFormat("vi-VN", {
@@ -124,6 +126,9 @@ export function Dashboard() {
     timeZone: "Asia/Ho_Chi_Minh",
   }).format(new Date());
   const meetings = data?.appointments ?? [];
+  const retention = data?.privateCrm
+    ? (data.crmRetentionDays ?? "MANUAL")
+    : null;
   const done = meetings.filter((item) => item.done).length;
   const chosen = meetings.find((entry) => entry.id === sheet);
   const stats = [
@@ -190,7 +195,17 @@ export function Dashboard() {
             <h1>{screen}</h1>
           </div>
           <div className="flex items-center gap-3">
-            <span className="sample">Dữ liệu mẫu</span>
+            <span className="sample">
+              {!data
+                ? "Đang tải"
+                : data.privateCrm &&
+                    screen !== "Bản đồ" &&
+                    screen !== "Marketing" &&
+                    screen !== "Kho kiến thức" &&
+                    screen !== "Hộp thư"
+                  ? "CRM riêng"
+                  : "Dữ liệu mẫu"}
+            </span>
             <button
               aria-label="Tài khoản"
               className="avatar"
@@ -206,16 +221,21 @@ export function Dashboard() {
             Chưa lưu được giao diện ngoại tuyến. Hãy kiểm tra chứng chỉ HTTPS.
           </p>
         )}
-        {screen === "Khách hàng" ? (
+        {screen === "Khách hàng" && data ? (
           <Customers
-            key={start}
+            key={start + String(retention)}
+            retention={retention}
             start={start}
             goCatalog={() => navigate("Kho kiến thức")}
           />
         ) : screen === "Bản đồ" ? (
           <Field
             sync={sync}
-            convert={(id) => navigate("Khách hàng", "visit/" + id)}
+            convert={
+              data?.privateCrm
+                ? undefined
+                : (id) => navigate("Khách hàng", "visit/" + id)
+            }
           />
         ) : screen === "Marketing" ? (
           <Marketing />
@@ -414,12 +434,14 @@ export function Dashboard() {
               </Button>
               <span className="flex items-center gap-2 font-bold">
                 <BadgeCheck size={19} />
-                {chosen.done ? "Đã xong" : "Chờ xử lý"} · Dữ liệu mẫu
+                {chosen.done ? "Đã xong" : "Chờ xử lý"} ·{" "}
+                {data?.privateCrm ? "CRM riêng" : "Dữ liệu mẫu"}
               </span>
             </>
           ) : sheet === "Đăng xuất" ? (
             <>
               <p>Phiên làm việc trên thiết bị này sẽ kết thúc.</p>
+              <PendingDrafts />
               {problem && <p role="alert">{problem}</p>}
               <Button disabled={pending} onClick={logout}>
                 {pending ? "Đang đăng xuất" : "Xác nhận đăng xuất"}
@@ -427,8 +449,7 @@ export function Dashboard() {
             </>
           ) : sheet === "Cài đặt" ? (
             <>
-              <p>Không gian cá nhân · Giờ Việt Nam</p>
-              <p>Dữ liệu thật, AI và kết nối mạng xã hội đang tắt.</p>
+              <Privacy retention={retention} />
               {exit}
             </>
           ) : sheet === "Thêm" ? (

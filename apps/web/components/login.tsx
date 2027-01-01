@@ -111,7 +111,7 @@ export function Login({ onSuccess }: { onSuccess: (data: Profile) => void }) {
       </div>
       <footer>
         <ShieldCheck size={17} />
-        Môi trường thử nghiệm · Chỉ dùng dữ liệu mẫu
+        Không gian riêng · Kiểm tra chế độ dữ liệu sau đăng nhập
       </footer>
       {help && (
         <Dialog title="Trợ giúp đăng nhập" close={() => setHelp(false)}>

@@ -221,7 +221,7 @@ export function Opportunity({
             })
           }
         >
-          <p>{channels[channel]} · Chỉ lưu kết quả trao đổi mẫu.</p>
+          <p>{channels[channel]} · Chỉ lưu kết quả trao đổi.</p>
           <Choice name="outcome" title="Kết quả" items={outcomes} />
         </Form>
       )}

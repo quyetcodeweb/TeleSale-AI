@@ -188,6 +188,59 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
+.kpi-shortcuts {
+  display: flex;
+  gap: 8px;
+  border-radius: 28px;
+  background: #eef5ff;
+  padding: 4px;
+  margin-bottom: 16px;
+}
+.kpi-shortcuts button {
+  flex: 1;
+  min-height: 44px;
+  border-radius: 24px;
+  color: var(--blue-700);
+  font-size: 14px;
+  font-weight: 700;
+}
+.kpi-shortcuts [aria-pressed="true"] {
+  color: white;
+  background: var(--blue-700);
+  box-shadow: 0 4px 12px #14378825;
+}
+.kpi-note {
+  margin-top: 12px;
+}
+.kpi-days {
+  max-height: 24rem;
+  overflow: auto;
+}
+.kpi-day {
+  padding: 12px 0;
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.kpi-day time {
+  font-weight: 700;
+}
+.kpi-day label {
+  display: grid;
+  grid-template-columns: 68px 1fr minmax(32px, auto);
+  align-items: center;
+  gap: 8px;
+}
+.kpi-day b {
+  text-align: right;
+}
+.kpi-day progress {
+  width: 100%;
+  min-width: 0;
+}
+.kpi-day label:last-child progress {
+  accent-color: var(--mint);
+}
 .quiet {
   display: grid;
   justify-items: center;

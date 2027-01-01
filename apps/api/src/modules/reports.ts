@@ -1,6 +1,12 @@
 import { Controller, Get, Req, Query } from "@nestjs/common";
 import { ApiCookieAuth, ApiPropertyOptional } from "@nestjs/swagger";
-import { IsOptional, Matches, IsISO8601 } from "class-validator";
+import {
+  IsOptional,
+  Matches,
+  IsISO8601,
+  IsEnum,
+  IsUUID,
+} from "class-validator";
 import { LeadSource } from "../generated/prisma/client.js";
 import type { Context } from "./security.js";
 import { Database } from "../db.js";
@@ -16,6 +22,19 @@ export class Period {
   @Matches(/^\d{4}-\d\d-\d\d$/)
   @IsISO8601({ strict: true })
   to?: string;
+}
+class ReportFilters extends Period {
+  @ApiPropertyOptional({
+    enum: LeadSource,
+    description: "Nguồn đầu tiên của cơ hội, áp dụng cho CRM",
+  })
+  @IsOptional()
+  @IsEnum(LeadSource)
+  source?: LeadSource;
+  @ApiPropertyOptional({ format: "uuid", description: "Khu vực khảo sát" })
+  @IsOptional()
+  @IsUUID()
+  territoryId?: string;
 }
 export function period(q: Period, now = new Date()) {
   const day = new Date(now.getTime() + 7 * 3600000).toISOString().slice(0, 10);
@@ -38,29 +57,45 @@ export function period(q: Period, now = new Date()) {
 export class ReportsController {
   constructor(private db: Database) {}
   @Get("summary")
-  async summary(@Req() r: Context, @Query() q: Period) {
-    const { from, to, start, end, cutoff } = period(q);
+  async summary(@Req() r: Context, @Query() q: ReportFilters) {
+    const { from, to, start, cutoff } = period(q);
     const ownerId = r.actor.id,
-      span = { gte: start, lt: end };
-    const [visits, reached, cohort, installed, done, published] =
+      span = { gte: start, lte: cutoff },
+      crm = {
+        ownerId,
+        deletedAt: null,
+        ...(q.source ? { sourceType: q.source } : {}),
+      };
+    const [field, areas, cohort, installed, done, published] =
       await this.db.client.$transaction(
         [
-          this.db.client.fieldVisit.count({
-            where: { ownerId, deletedAt: null, visitedAt: span },
-          }),
           this.db.client.fieldVisit.findMany({
             where: {
               ownerId,
               deletedAt: null,
               visitedAt: span,
-              outcome: { notIn: ["NOT_REACHED", "NO_ANSWER"] },
+              household: {
+                deletedAt: null,
+                territory: { deletedAt: null },
+                ...(q.territoryId ? { territoryId: q.territoryId } : {}),
+              },
             },
-            distinct: ["householdId"],
-            select: { householdId: true },
+            select: {
+              householdId: true,
+              visitedAt: true,
+              outcome: true,
+              household: { select: { territoryId: true } },
+            },
+          }),
+          this.db.client.territory.findMany({
+            where: { ownerId, deletedAt: null },
+            select: { id: true, name: true },
+            orderBy: [{ name: "asc" }, { id: "asc" }],
           }),
           this.db.client.lead.findMany({
-            where: { ownerId, deletedAt: null, createdAt: span },
+            where: { ...crm, createdAt: span },
             select: {
+              createdAt: true,
               sourceType: true,
               events: {
                 where: {
@@ -77,7 +112,7 @@ export class ReportsController {
               ownerId,
               status: "INSTALLED",
               installedAt: span,
-              lead: { deletedAt: null },
+              lead: crm,
             },
           }),
           this.db.client.followUp.count({
@@ -85,7 +120,7 @@ export class ReportsController {
               ownerId,
               status: "DONE",
               completedAt: span,
-              lead: { deletedAt: null },
+              lead: crm,
             },
           }),
           this.db.client.publication.count({
@@ -100,13 +135,40 @@ export class ReportsController {
         { isolationLevel: "RepeatableRead" },
       );
     const converted = cohort.filter((l) => l.events.length).length;
+    const reached = new Set<string>();
+    const counts = new Map<string, number>();
+    const days = new Map<
+      string,
+      { date: string; visits: number; leads: number }
+    >();
+    function day(at: Date) {
+      const date = new Date(at.getTime() + 7 * 3600000)
+        .toISOString()
+        .slice(0, 10);
+      const row = days.get(date) ?? { date, visits: 0, leads: 0 };
+      days.set(date, row);
+      return row;
+    }
+    for (const visit of field) {
+      day(visit.visitedAt).visits++;
+      const id = visit.household.territoryId;
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+      if (visit.outcome !== "NOT_REACHED" && visit.outcome !== "NO_ANSWER")
+        reached.add(visit.householdId);
+    }
+    for (const lead of cohort) day(lead.createdAt).leads++;
     return {
       from,
       to,
       cutoff,
       leads: cohort.length,
-      visits,
-      reached: reached.length,
+      visits: field.length,
+      reached: reached.size,
+      days: [...days.values()].sort((a, b) => b.date.localeCompare(a.date)),
+      areas: areas.map((area) => ({
+        ...area,
+        visits: counts.get(area.id) ?? 0,
+      })),
       converted,
       conversion: cohort.length ? converted / cohort.length : null,
       installed,

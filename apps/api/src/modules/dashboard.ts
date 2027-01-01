@@ -15,6 +15,9 @@ class Appointment {
   @ApiProperty() done!: boolean;
 }
 class Demo {
+  @ApiProperty() privateCrm!: boolean;
+  @ApiProperty({ type: Number, nullable: true }) crmRetentionDays!:
+    number | null;
   @ApiProperty() leads!: number;
   @ApiProperty() visits!: number;
   @ApiProperty() pending!: number;
@@ -48,7 +51,9 @@ class DashboardController {
             { status: "DONE", completedAt: { gte: start, lt: end } },
           ],
         },
-        include: { lead: { include: { contact: true } } },
+        include: {
+          lead: { select: { contact: { select: { fixtureName: true } } } },
+        },
         orderBy: [{ dueAt: "asc" }, { id: "asc" }],
       }),
       this.db.client.publication.count({
@@ -62,6 +67,8 @@ class DashboardController {
       hourCycle: "h23",
     });
     return {
+      crmRetentionDays: r.crm?.days ?? null,
+      privateCrm: !!r.crm,
       leads,
       visits,
       pending,

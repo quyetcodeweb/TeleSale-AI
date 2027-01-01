@@ -26,15 +26,18 @@ import {
   IsEnum,
   IsIn,
   IsString,
-  Matches,
+  ValidateIf,
   IsOptional,
   MaxLength,
   Equals,
 } from "class-validator";
 import {
   ContactChannel,
+  Prisma,
   ConsentAction,
 } from "../../generated/prisma/client.js";
+import { randomUUID } from "node:crypto";
+import { mobileVN, contactName, erase, cancelFor } from "./privacy.js";
 import { Database } from "../../db.js";
 import type { Context } from "../security.js";
 import {
@@ -60,7 +63,16 @@ class Lookup {
   phone!: string;
 }
 class ContactFields extends Lookup {
-  @ApiProperty() @Matches(/^Khách mẫu [0-9]{1,6}$/u) fixtureName!: string;
+  @ApiPropertyOptional()
+  @ValidateIf((_, v) => v !== undefined)
+  @IsString()
+  @MaxLength(128)
+  name?: string;
+  @ApiPropertyOptional()
+  @ValidateIf((_, v) => v !== undefined)
+  @IsString()
+  @MaxLength(24)
+  fixtureName?: string;
   @ApiProperty({ enum: ContactChannel })
   @IsEnum(ContactChannel)
   contactMethod!: ContactChannel;
@@ -86,7 +98,10 @@ export class ContactView {
   @ApiProperty() id!: string;
   @ApiProperty() version!: number;
   @ApiProperty() fixtureName!: string;
-  @ApiProperty() phoneLookup!: string;
+  @ApiProperty({ type: String, nullable: true }) phoneLookup!: string | null;
+  @ApiPropertyOptional() name?: string;
+  @ApiPropertyOptional() phone?: string;
+  @ApiPropertyOptional() retireAt?: string;
   @ApiProperty({ enum: ContactChannel }) contactMethod!: ContactChannel;
   @ApiProperty() tag!: string;
   @ApiProperty() doNotContact!: boolean;
@@ -107,19 +122,80 @@ export async function usable(tx: Tx, ownerId: string, id: string) {
       include: { consents: { orderBy: { occurredAt: "desc" }, take: 1 } },
     }),
   );
-  if (contact.doNotContact || contact.consents[0]?.action !== "GRANTED")
+  if (
+    (contact.retireAt && contact.retireAt <= new Date()) ||
+    contact.doNotContact ||
+    contact.consents[0]?.action !== "GRANTED"
+  )
     throw new ForbiddenException();
   return contact;
 }
-async function cancelFor(tx: Tx, ownerId: string, contactId: string) {
-  await tx.inboxTask.updateMany({
-    where: { ownerId, status: "OPEN", lead: { contactId } },
-    data: { status: "CANCELLED", version: bump },
-  });
-  await tx.followUp.updateMany({
-    where: { ownerId, status: "OPEN", lead: { contactId } },
-    data: { status: "CANCELLED", version: bump },
-  });
+const privateSelect = {
+  ...publicContact,
+  identityBox: true,
+  retireAt: true,
+} as const;
+function view(r: Context, row: ContactViewBase, detail = false): ContactView {
+  const { identityBox, retireAt, ...base } = row;
+  if (!retireAt && !identityBox && !r.crm) return base;
+  if (!r.crm || !identityBox || (retireAt && retireAt <= new Date()))
+    throw new ForbiddenException();
+  const { name, phone } = r.crm.vault.decrypt(
+    { ownerId: r.actor.id, contactId: row.id },
+    identityBox,
+  );
+  return {
+    ...base,
+    name,
+    phone: detail && !row.doNotContact ? phone : "•••• " + phone.slice(-4),
+    ...(retireAt ? { retireAt: retireAt.toISOString() } : {}),
+  };
+}
+type ContactViewBase = Omit<ContactView, "retireAt"> & {
+  identityBox: unknown;
+  retireAt: Date | null;
+};
+function mode(r: Context) {
+  return r.crm
+    ? {
+        identityBox: { not: Prisma.DbNull },
+        OR: [{ retireAt: null }, { retireAt: { gt: new Date() } }],
+      }
+    : { identityBox: { equals: Prisma.DbNull } };
+}
+function numberFilter(r: Context, phone: string) {
+  return r.crm
+    ? {
+        identityBox: {
+          path: ["lookup"],
+          equals: r.crm.vault.lookup(r.actor.id, mobileVN(phone)),
+        },
+      }
+    : { phoneLookup: fixtureNumber(phone) };
+}
+function prepare(r: Context, dto: ContactFields, id: string) {
+  if (r.crm) {
+    if (!dto.name || dto.fixtureName !== undefined)
+      throw new BadRequestException();
+    return {
+      fixtureName: "CRM-" + id.slice(0, 8),
+      phoneLookup: null,
+      identityBox: r.crm.vault.encrypt(
+        { ownerId: r.actor.id, contactId: id },
+        { name: contactName(dto.name), phone: mobileVN(dto.phone) },
+      ),
+    };
+  }
+  if (
+    dto.name !== undefined ||
+    !dto.fixtureName ||
+    !/^Khách mẫu [0-9]{1,6}$/u.test(dto.fixtureName)
+  )
+    throw new BadRequestException();
+  return {
+    fixtureName: dto.fixtureName,
+    phoneLookup: fixtureNumber(dto.phone),
+  };
 }
 @ApiCookieAuth()
 @Controller("contacts")
@@ -127,13 +203,15 @@ export class ContactsController {
   constructor(private db: Database) {}
   @Get()
   @ApiOkResponse({ type: [ContactView] })
-  list(@Req() r: Context, @Query() q: Search) {
+  async list(@Req() r: Context, @Query() q: Search) {
+    if (r.crm && q.q !== undefined) throw new BadRequestException();
     const filter = q.q?.trim();
-    return this.db.client.contact.findMany({
+    const rows = await this.db.client.contact.findMany({
       ...page(q),
       where: {
         ownerId: r.actor.id,
         deletedAt: null,
+        ...mode(r),
         ...(filter
           ? {
               OR: [
@@ -143,47 +221,62 @@ export class ContactsController {
             }
           : {}),
       },
-      select: publicContact,
+      select: privateSelect,
     });
+    return rows.map((row) => view(r, row));
   }
   @Get(":id")
   @ApiOkResponse({ type: ContactView })
   async get(@Req() r: Context, @Param("id", ParseUUIDPipe) id: string) {
-    return found(
-      await this.db.client.contact.findFirst({
-        where: { id, ownerId: r.actor.id, deletedAt: null },
-        select: publicContact,
-      }),
+    return view(
+      r,
+      found(
+        await this.db.client.contact.findFirst({
+          where: { id, ownerId: r.actor.id, deletedAt: null, ...mode(r) },
+          select: privateSelect,
+        }),
+      ),
+      true,
     );
   }
   @Post("duplicate-check")
   @ApiCreatedResponse({ type: [ContactView] })
-  duplicate(@Req() r: Context, @Body() dto: Lookup) {
-    return this.db.client.contact.findMany({
+  async duplicate(@Req() r: Context, @Body() dto: Lookup) {
+    const rows = await this.db.client.contact.findMany({
       where: {
         ownerId: r.actor.id,
         deletedAt: null,
-        phoneLookup: fixtureNumber(dto.phone),
+        ...mode(r),
+        ...numberFilter(r, dto.phone),
       },
-      select: publicContact,
+      select: privateSelect,
     });
+    return rows.map((row) => view(r, row));
   }
   @Post()
   @ApiCreatedResponse({ type: ContactView })
   create(@Req() r: Context, @Body() dto: NewContact) {
     return transact(this.db, r, "CONTACT_GRANTED", async (tx, ownerId) => {
-      const phoneLookup = fixtureNumber(dto.phone);
-      if (await tx.contact.findFirst({ where: { ownerId, phoneLookup } }))
+      const id = randomUUID();
+      const fields = prepare(r, dto, id);
+      if (
+        await tx.contact.findFirst({
+          where: { ownerId, deletedAt: null, ...numberFilter(r, dto.phone) },
+        })
+      )
         throw new ConflictException();
       const row = await tx.contact.create({
         data: {
           ownerId,
-          fixtureName: dto.fixtureName,
-          phoneLookup,
+          id,
+          ...fields,
+          ...(r.crm?.days
+            ? { retireAt: new Date(Date.now() + r.crm.days * 86400000) }
+            : {}),
           contactMethod: dto.contactMethod,
           tag: dto.tag,
         },
-        select: publicContact,
+        select: privateSelect,
       });
       await tx.consentEvent.create({
         data: {
@@ -191,9 +284,10 @@ export class ContactsController {
           contactId: row.id,
           channel: row.contactMethod,
           action: "GRANTED",
+          ...(r.crm ? { noticeVersion: "CRM-v1" } : {}),
         },
       });
-      return row;
+      return view(r, row);
     });
   }
   @Patch(":id")
@@ -205,17 +299,25 @@ export class ContactsController {
   ) {
     return transact(this.db, r, "CONTACT_EDIT", async (tx, ownerId) => {
       const row = check(await usable(tx, ownerId, id), dto);
-      const phoneLookup = fixtureNumber(dto.phone);
+      const fields = prepare(r, dto, id);
       if (
-        phoneLookup !== row.phoneLookup ||
-        dto.contactMethod !== row.contactMethod
+        dto.contactMethod !== row.contactMethod ||
+        !!r.crm !== !!row.identityBox
       )
         throw new ConflictException();
-      return tx.contact.update({
-        where: { id, ownerId },
-        data: { fixtureName: dto.fixtureName, tag: dto.tag, version: bump },
-        select: publicContact,
-      });
+      if (r.crm) {
+        if (view(r, row, true).phone !== mobileVN(dto.phone))
+          throw new ConflictException();
+      } else if (fields.phoneLookup !== row.phoneLookup)
+        throw new ConflictException();
+      return view(
+        r,
+        await tx.contact.update({
+          where: { id, ownerId },
+          data: { ...fields, tag: dto.tag, version: bump },
+          select: privateSelect,
+        }),
+      );
     });
   }
   @Get(":id/consents")
@@ -253,7 +355,7 @@ export class ContactsController {
       async (tx, ownerId) => {
         const row = check(
           await tx.contact.findFirst({
-            where: { id, ownerId, deletedAt: null },
+            where: { id, ownerId, deletedAt: null, ...mode(r) },
           }),
           dto,
         );
@@ -265,14 +367,18 @@ export class ContactsController {
             contactId: id,
             channel: row.contactMethod,
             action: dto.action,
+            ...(r.crm ? { noticeVersion: "CRM-v1" } : {}),
           },
         });
         if (block) await cancelFor(tx, ownerId, id);
-        return tx.contact.update({
-          where: { id, ownerId },
-          data: { doNotContact: block, version: bump },
-          select: publicContact,
-        });
+        return view(
+          r,
+          await tx.contact.update({
+            where: { id, ownerId },
+            data: { doNotContact: block, version: bump },
+            select: privateSelect,
+          }),
+        );
       },
     );
   }
@@ -284,34 +390,12 @@ export class ContactsController {
   ) {
     return transact(this.db, r, "CONTACT_ERASE", async (tx, ownerId) => {
       const row = check(
-        await tx.contact.findFirst({ where: { id, ownerId, deletedAt: null } }),
+        await tx.contact.findFirst({
+          where: { id, ownerId, deletedAt: null, ...mode(r) },
+        }),
         dto,
       );
-      await cancelFor(tx, ownerId, id);
-      if (!row.doNotContact)
-        await tx.consentEvent.create({
-          data: {
-            ownerId,
-            contactId: id,
-            channel: row.contactMethod,
-            action: "WITHDRAWN",
-          },
-        });
-      const deletedAt = new Date();
-      await tx.lead.updateMany({
-        where: { ownerId, contactId: id, deletedAt: null },
-        data: { deletedAt, version: bump },
-      });
-      await tx.contact.update({
-        where: { id, ownerId },
-        data: {
-          deletedAt,
-          doNotContact: true,
-          fixtureName: "Đã xóa",
-          phoneLookup: null,
-          version: bump,
-        },
-      });
+      await erase(tx, ownerId, row);
       return { id };
     });
   }

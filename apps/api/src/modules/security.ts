@@ -14,6 +14,7 @@ import { parse } from "cookie";
 import type { Request } from "express";
 import { Database } from "../db.js";
 import { runtime } from "../config.js";
+import { CrmPolicy, type Access } from "./crm/privacy.js";
 
 export const Public = () => SetMetadata("public", true);
 export const SESSION = "__Host-tsai";
@@ -28,7 +29,11 @@ export const token = () => randomBytes(32).toString("base64url");
 export const digest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 export type Actor = { id: string; sessionId: string; loginName: string };
-export type Context = Request & { actor: Actor; requestId: string };
+export type Context = Request & {
+  actor: Actor;
+  requestId: string;
+  crm?: Access;
+};
 export const Current = createParamDecorator(
   (_: unknown, ctx: ExecutionContext) =>
     ctx.switchToHttp().getRequest<Context>().actor,
@@ -39,6 +44,7 @@ export class SecurityGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly db: Database,
+    private readonly policy: CrmPolicy,
   ) {}
   private windowStart = Date.now();
   private count = 0;
@@ -57,7 +63,22 @@ export class SecurityGuard implements CanActivate {
       if (!raw) throw new UnauthorizedException();
       const session = await this.db.client.session.findUnique({
         where: { tokenDigest: digest(raw) },
-        include: { user: { select: { status: true, loginName: true } } },
+        include: {
+          user: {
+            select: {
+              status: true,
+              loginName: true,
+              settings: {
+                select: {
+                  liveMode: true,
+                  retentionDays: true,
+                  crmKeyId: true,
+                  crmApprovedAt: true,
+                },
+              },
+            },
+          },
+        },
       });
       if (
         !session ||
@@ -71,6 +92,10 @@ export class SecurityGuard implements CanActivate {
         sessionId: session.id,
         loginName: session.user.loginName,
       };
+      if (ctx.getHandler().name !== "logout") {
+        const access = this.policy.resolve(session.user.settings);
+        if (access) Object.defineProperty(req, "crm", { value: access });
+      }
     }
     if (!["GET", "HEAD"].includes(req.method)) {
       if (
@@ -81,6 +106,7 @@ export class SecurityGuard implements CanActivate {
         throw new ForbiddenException();
       if (!req.actor && ++this.logins > 5) throw new HttpException("rate", 429);
     }
+    if (req.crm) await this.policy.expire(req.actor.id, req.requestId);
     return true;
   }
 }

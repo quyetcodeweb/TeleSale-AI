@@ -1,4 +1,4 @@
-import { cloudConfig } from "./cloud.js";
+import { cloudConfig, validCrmKeys } from "./cloud.js";
 import { isIPv4 } from "node:net";
 import { z } from "zod";
 export function privateIPv4(ip: string) {
@@ -59,8 +59,15 @@ export const config = envSchema
 export function runtime() {
   if (process.env.DEPLOY_TARGET === "render") {
     const cloud = cloudConfig(process.env);
-    const flags = envSchema.omit({ APP_ORIGIN: true }).safeParse(process.env);
-    if (!flags.success) throw new Error("Chỉ dùng dữ liệu giả lập.");
+    const flags = envSchema
+      .omit({ APP_ORIGIN: true })
+      .extend({ LIVE_DATA_ENABLED: z.enum(["false", "true"]).default("false") })
+      .safeParse(process.env);
+    if (
+      !flags.success ||
+      (flags.data.LIVE_DATA_ENABLED === "true" && !validCrmKeys(process.env))
+    )
+      throw new Error("Cấu hình quyền CRM chưa hợp lệ.");
     return cloud;
   }
   if (process.env.DEPLOY_TARGET || process.env.RENDER === "true")

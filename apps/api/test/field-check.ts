@@ -18,10 +18,23 @@ export async function checkField(
     patch,
     dependsOn,
   });
-  const unique =
-    "Khu " +
-    String.fromCharCode(65 + Math.floor(Math.random() * 26)) +
-    Math.floor(Math.random() * 100);
+  const used = new Set<string>();
+  let after = "";
+  for (;;) {
+    const { body } = await request(
+      "territories?limit=100" + (after ? "&cursor=" + after : ""),
+      "get",
+    ).expect(200);
+    for (const x of body) used.add(x.name);
+    if (body.length < 100) break;
+    after = body.at(-1).id;
+  }
+  const unique = Array.from(
+    { length: 2600 },
+    (_, i) =>
+      "Khu " + String.fromCharCode(65 + Math.floor(i / 100)) + (i % 100),
+  ).find((name) => !used.has(name));
+  assert.ok(unique);
   const area = mutation("TERRITORY", { name: unique });
   const home = mutation(
     "HOUSEHOLD",
@@ -57,6 +70,16 @@ export async function checkField(
     for (const ack of result.body) assert.equal(ack.status, status);
   }
   await push([{ ...area, patch: { name: "Khu X1", bad: true } }]).expect(409);
+  const areaReport = () =>
+    request("reports/summary?territoryId=" + area.entityId, "get").expect(200);
+  const summary = (await areaReport()).body;
+  assert.equal(summary.visits, 20);
+  assert.equal(summary.reached, 1);
+  assert.equal(summary.days[0].visits, 20);
+  assert.equal(
+    summary.areas.find((a: { id: string }) => a.id === area.entityId).visits,
+    20,
+  );
   await push(Array(51).fill({})).expect(400);
   await request("field-visits?limit=100&householdId=" + home.entityId, "get")
     .expect(200)
@@ -115,6 +138,7 @@ export async function checkField(
     .expect(201)
     .expect((r) => assert.equal(r.body[0].errorCode, "REMOVED"));
   await request("households/" + home.entityId, "get").expect(404);
+  assert.equal((await areaReport()).body.visits, 0);
   let cursor = "0",
     found = false;
   for (;;) {

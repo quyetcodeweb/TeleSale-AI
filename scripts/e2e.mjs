@@ -189,6 +189,12 @@ try {
       await click("Thêm");
       await click("KPI");
       await expect(page.locator(".percent")).toBeVisible();
+      await click("7 ngày");
+      await page.getByLabel("Nguồn cơ hội").selectOption("FIELD");
+      await expect(page.getByText("Ngày có hoạt động")).toBeVisible();
+      await expect(page.locator(".percent")).toBeVisible();
+      await page.getByLabel("Nguồn cơ hội").selectOption("");
+      await expect(page.locator(".percent")).toBeVisible();
       await snap("report-phone");
       await click("Khách hàng");
       await page.getByRole("searchbox").fill(code);
@@ -519,6 +525,11 @@ try {
       await expect(page.locator("p.blocked")).toBeVisible();
       await click("Hôm nay");
       await expect(meeting).toHaveCount(0);
+      await click("Tài khoản");
+      await expect(dialog.getByText("Nhật ký bảo mật")).toBeVisible();
+      await expect(dialog.getByText("Rút đồng ý liên hệ")).toBeVisible();
+      await snap("privacy");
+      await click("Đóng");
       await page.locator(".rail .exit").click();
       await page.getByRole("button", { name: "Xác nhận đăng xuất" }).click();
       await expect(page.locator("#login")).toBeVisible();

@@ -193,7 +193,10 @@ export class LeadsController {
   @Post()
   create(@Req() r: Context, @Body() dto: CreateLead) {
     return transact(this.db, r, "LEAD_NEW", async (tx, ownerId) => {
-      await usable(tx, ownerId, dto.contactId);
+      const person = await usable(tx, ownerId, dto.contactId);
+      requireTrue(
+        !!person.identityBox === !!r.crm && !(r.crm && dto.fieldVisitId),
+      );
       if (dto.fieldVisitId) {
         requireTrue(dto.sourceType === "FIELD");
         found(

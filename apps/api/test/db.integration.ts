@@ -3,7 +3,9 @@ import { checkMarketing } from "./marketing-check.js";
 import { checkField } from "./field-check.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { ContactVault } from "../src/modules/crm/contact-vault.js";
+import { CrmPolicy } from "../src/modules/crm/privacy.js";
 import { hash, argon2id } from "argon2";
 import request from "supertest";
 import { createApp } from "../src/app.js";
@@ -37,6 +39,12 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
   assert.equal(rows[0]?.srid, 4326);
   await assert.rejects(db.$executeRaw`CREATE TABLE no_runtime_ddl(id INT)`);
   await assert.rejects(db.$executeRaw`DELETE FROM audit_events WHERE false`);
+  await assert.rejects(
+    db.$executeRaw`UPDATE audit_events SET outcome='OK' WHERE false`,
+  );
+  await assert.rejects(
+    db.$executeRaw`UPDATE owner_settings SET live_mode=false WHERE false`,
+  );
   const password = randomUUID();
   const loginName = "fixture";
   const passwordHash = await hash(password, { type: argon2id });
@@ -56,6 +64,40 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
   const attempts = await Promise.allSettled([make("other1"), make("other2")]);
   assert.ok(attempts.every((result) => result.status === "rejected"));
   assert.equal(await admin.user.count(), 1);
+  // No live columns or keys on pilot databases. Scope the rehearsal to this transaction.
+  await admin.$transaction(async (tx) => {
+    const vault = new ContactVault(
+      "ephemeral",
+      randomBytes(32),
+      randomBytes(32),
+    );
+    const scope = {
+      ownerId: (await tx.user.findFirstOrThrow()).id,
+      contactId: randomUUID(),
+    };
+    const person = { name: "Khách mẫu 100", phone: "+999000000000" };
+    const sealed = vault.encrypt(scope, person);
+    await tx.$executeRaw`CREATE TEMP TABLE test_contact_vault (owner_id uuid, contact_id uuid, envelope jsonb NOT NULL, UNIQUE(owner_id,contact_id)) ON COMMIT DROP`;
+    await tx.$executeRaw`CREATE UNIQUE INDEX test_number ON test_contact_vault (owner_id,(envelope->>'lookup'))`;
+    await tx.$executeRaw`INSERT INTO test_contact_vault VALUES (${scope.ownerId}::uuid,${scope.contactId}::uuid,${JSON.stringify(sealed)}::jsonb)`;
+    const duplicate = vault.encrypt(
+      { ...scope, contactId: randomUUID() },
+      person,
+    );
+    assert.equal(
+      await tx.$executeRaw`INSERT INTO test_contact_vault VALUES (${scope.ownerId}::uuid,${randomUUID()}::uuid,${JSON.stringify(duplicate)}::jsonb) ON CONFLICT DO NOTHING`,
+      0,
+    );
+    const rows = await tx.$queryRaw<
+      { envelope: unknown }[]
+    >`SELECT envelope FROM test_contact_vault WHERE owner_id=${scope.ownerId}::uuid AND envelope->>'lookup'=${vault.lookup(scope.ownerId, person.phone)}`;
+    assert.equal(rows.length, 1);
+    assert.deepEqual(vault.decrypt(scope, rows[0]!.envelope), person);
+    assert.ok(
+      !JSON.stringify(rows).includes(person.phone) &&
+        !JSON.stringify(rows).includes(person.name),
+    );
+  });
   await assert.rejects(
     app
       .get(SettingsController)
@@ -105,6 +147,7 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
       .set("Cookie", first + "; " + CSRF + "=" + csrf)
       .set("x-csrf-token", csrf);
   for (const endpoint of [
+    "audit",
     "contacts",
     "leads",
     "follow-ups",
@@ -219,7 +262,15 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
   await crm(lp + "/stage")
     .send({ stage: "INSTALLED", baseVersion: 3, reasonCode: "PROGRESS" })
     .expect(201);
-  await crm("reports/summary", "get")
+  await crm("reports/summary?source=OTHER", "get").expect(400);
+  await crm("reports/summary?territoryId=invalid", "get").expect(400);
+  const emptyReport = await crm(
+    "reports/summary?from=2000-01-01&to=2000-01-01",
+    "get",
+  ).expect(200);
+  assert.equal(emptyReport.body.conversion, null);
+  assert.equal(emptyReport.body.cutoff, "2000-01-01T16:59:59.999Z");
+  await crm("reports/summary?source=FIELD", "get")
     .expect(200)
     .expect((res) =>
       assert.ok(
@@ -284,6 +335,122 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
       .expect(200);
   await checkField(crm);
   await checkMarketing(crm);
+  const mobile = "03" + "0".repeat(8),
+    e164 = "+84" + mobile.slice(1);
+  const privateBody = {
+    phone: mobile,
+    name: "Liên hệ kiểm thử",
+    tag: "SHOP",
+    contactMethod: "CALL",
+    consent: true,
+  };
+  await crm("contacts").send(privateBody).expect(400);
+  const vault = new ContactVault("qa", randomBytes(32), randomBytes(32));
+  const simulated = t.mock.method(app.get(CrmPolicy), "resolve", () => ({
+    vault,
+    days: null,
+  }));
+  try {
+    await crm("contacts")
+      .send({ ...privateBody, consent: false })
+      .expect(400);
+    await crm("contacts")
+      .send({ ...privateBody, fixtureName: "Khách mẫu 1" })
+      .expect(400);
+    await crm("contacts")
+      .send({ ...privateBody, phone: "0000" })
+      .expect(400);
+    const { body: created } = await crm("contacts")
+      .send(privateBody)
+      .expect(201);
+    assert.equal(created.phone, "•••• 0000");
+    assert.equal(created.phoneLookup, null);
+    assert.equal(created.retireAt, undefined);
+    const privateList = await crm("contacts", "get").expect(200);
+    assert.ok(
+      privateList.body.some((x: { id: string }) => x.id === created.id),
+    );
+    assert.ok(
+      !privateList.text.includes(e164) &&
+        !privateList.text.includes("identityBox"),
+    );
+    assert.ok(!("identityBox" in created));
+    const privatePath = "contacts/" + created.id;
+    const stored = await admin.contact.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    assert.ok(
+      stored.identityBox &&
+        !JSON.stringify(stored).includes(privateBody.name) &&
+        !JSON.stringify(stored).includes(e164),
+    );
+    await crm("contacts")
+      .send({ ...privateBody, phone: e164 })
+      .expect(409);
+    const dupe = await crm("contacts/duplicate-check")
+      .send({ phone: e164 })
+      .expect(201);
+    assert.equal(dupe.body[0].id, created.id);
+    const detail = await crm(privatePath, "get")
+      .expect(200)
+      .expect("Cache-Control", "no-store");
+    assert.equal(detail.body.phone, e164);
+    await crm("contacts?q=private", "get").expect(400);
+    const edit = {
+      name: "Liên hệ đã sửa",
+      tag: "HOME",
+      phone: e164,
+      contactMethod: "CALL",
+      baseVersion: 1,
+    };
+    const updated = await crm(privatePath, "patch").send(edit).expect(200);
+    assert.equal(updated.body.name, edit.name);
+    const { body: opportunity } = await crm("leads")
+      .send({ ...leadInput, contactId: created.id })
+      .expect(201);
+    const linked = await crm("leads/" + opportunity.id, "get").expect(200);
+    assert.ok(
+      !linked.text.includes(edit.name) && !linked.text.includes("identityBox"),
+    );
+    await crm("follow-ups")
+      .send({ ...task, leadId: opportunity.id })
+      .expect(201);
+    await crm(privatePath + "/consents")
+      .send({ baseVersion: 2, action: "WITHDRAWN" })
+      .expect(201);
+    assert.equal(
+      (await crm(privatePath, "get").expect(200)).body.phone,
+      "•••• 0000",
+    );
+    assert.equal(
+      await admin.followUp.count({
+        where: { leadId: opportunity.id, status: "OPEN" },
+      }),
+      0,
+    );
+    await crm(privatePath, "delete").send({ baseVersion: 3 }).expect(200);
+    assert.equal(
+      (await admin.contact.findUniqueOrThrow({ where: { id: created.id } }))
+        .identityBox,
+      null,
+    );
+    const again = await crm("contacts").send(privateBody).expect(201);
+    await admin.contact.update({
+      where: { id: again.body.id },
+      data: { retireAt: new Date(0) },
+    });
+    await crm("contacts/" + again.body.id, "get").expect(404);
+    const retired = await admin.contact.findUniqueOrThrow({
+      where: { id: again.body.id },
+    });
+    assert.ok(retired.deletedAt && !retired.identityBox && !retired.retireAt);
+    const auditText = JSON.stringify(await admin.auditEvent.findMany());
+    assert.ok(
+      !auditText.includes(e164) && !auditText.includes(privateBody.name),
+    );
+  } finally {
+    simulated.mock.restore();
+  }
   await assert.rejects(
     db.$executeRaw`UPDATE post_versions SET version_no=2 WHERE false`,
   );
@@ -293,6 +460,25 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
   await assert.rejects(
     db.$executeRaw`DELETE FROM publish_attempts WHERE false`,
   );
+  await api
+    .post("/api/v1/audit/revoke-others")
+    .set("Cookie", first)
+    .expect(403);
+  const another = await login();
+  const before = await crm("audit?limit=2", "get").expect(200);
+  assert.ok(before.body.otherSessions >= 1);
+  assert.equal(before.body.cloud, false);
+  assert.equal(before.body.events.length, 2);
+  assert.deepEqual(Object.keys(before.body.events[0]).sort(), [
+    "action",
+    "id",
+    "occurredAt",
+  ]);
+  await crm("audit/revoke-others").expect(204);
+  await api.get(settings).set("Cookie", another).expect(401);
+  const after = await crm("audit", "get").expect(200);
+  assert.equal(after.body.otherSessions, 0);
+  assert.equal(after.body.events[0].action, "REVOKE_OTHERS");
   await post(auth + "logout", csrf, first).expect(204);
   const denied = (cookie: string) =>
     api.get(settings).set("Cookie", cookie).expect(401);
@@ -303,12 +489,6 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
     data: { expiresAt: new Date(0) },
   });
   await denied(expired);
-  const revoked = await login();
-  await admin.session.updateMany({
-    where: { revokedAt: null },
-    data: { revokedAt: new Date() },
-  });
-  await denied(revoked);
   await post(auth + "login", pre)
     .send(credentials)
     .expect(429);

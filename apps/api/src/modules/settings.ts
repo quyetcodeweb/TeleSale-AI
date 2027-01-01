@@ -13,7 +13,7 @@ import { ApiCookieAuth, ApiProperty, ApiOkResponse } from "@nestjs/swagger";
 import { IsInt, Min, Max } from "class-validator";
 import { Database } from "../db.js";
 import { disableManual } from "./marketing/publishing.js";
-import { audit } from "./audit.js";
+import { audit, AuditController } from "./audit.js";
 import { Current, type Actor, type Context } from "./security.js";
 class Limit {
   @ApiProperty({ minimum: 0, maximum: 100 })
@@ -90,5 +90,5 @@ export class SettingsController {
     });
   }
 }
-@Module({ controllers: [SettingsController] })
+@Module({ controllers: [SettingsController, AuditController] })
 export class SettingsModule {}

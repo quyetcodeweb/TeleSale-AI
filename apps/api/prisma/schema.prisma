@@ -73,6 +73,8 @@ model OwnerSettings {
   owner             User     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   timezone          String   @default("Asia/Ho_Chi_Minh")
   liveMode          Boolean  @default(false) @map("live_mode")
+  crmApprovedAt     DateTime? @map("crm_approved_at") @db.Timestamptz(3)
+  crmKeyId          String?   @map("crm_key_id")
   publishingEnabled Boolean  @default(false) @map("publishing_enabled")
   aiDailyLimit      Int      @default(0) @map("ai_daily_limit")
   retentionDays     Int?     @map("retention_days")
@@ -157,6 +159,8 @@ model Contact {
   deletedAt     DateTime?      @map("deleted_at") @db.Timestamptz(3)
   fixtureName   String         @map("fixture_name")
   phoneLookup   String?        @map("phone_lookup")
+  identityBox   Json?          @map("identity_box")
+  retireAt      DateTime?      @map("retire_at") @db.Timestamptz(3)
   contactMethod ContactChannel @map("contact_method")
   tag           String
   doNotContact  Boolean        @default(false) @map("do_not_contact")

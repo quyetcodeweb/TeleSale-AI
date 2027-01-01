@@ -11,7 +11,7 @@ import { Login } from "@/components/login";
 import { Dashboard } from "@/components/dashboard";
 import { Button } from "@/components/ui/button";
 import { current } from "@/lib/api";
-import { allowed } from "@/lib/field";
+import { allowed, lockField } from "@/lib/field";
 import { Field } from "@/components/field/field";
 
 function Session() {
@@ -21,7 +21,12 @@ function Session() {
   const [locked, blocked] = useState(false);
   const session = useQuery({
     queryKey: ["session"],
-    queryFn: current,
+    queryFn: async ({ signal }) => {
+      const profile = await current();
+      if (!profile && !signal.aborted && navigator.onLine)
+        await lockField().catch(() => {});
+      return profile;
+    },
     retry: false,
     networkMode: "always",
     refetchOnWindowFocus: "always",
@@ -29,7 +34,8 @@ function Session() {
   });
   useEffect(() => {
     function hide() {
-      client.removeQueries({ queryKey: ["dashboard"] });
+      client.removeQueries({ predicate: (q) => q.queryKey[0] !== "session" });
+      client.getMutationCache().clear();
       client.setQueryData(["session"], null);
       setOffline(true);
     }

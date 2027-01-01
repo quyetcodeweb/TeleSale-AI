@@ -33,7 +33,11 @@ export function CustomerMap({
   const [busy, locating] = useState(false);
   const [fix, locate] = useState<Position & { accuracy: number }>();
   const request = useRef(0);
-  const [initial] = useState(() => point ?? pins[0]);
+  const [initial] = useState(() => point);
+  const [retry, reload] = useState(0);
+  const [loading, loadingMap] = useState(true);
+  const [mapError, mapProblem] = useState("");
+  const fitted = useRef(false);
   const pickRef = useRef(pick);
   useEffect(() => {
     pickRef.current = pick;
@@ -85,9 +89,17 @@ export function CustomerMap({
           new gl.NavigationControl({ showCompass: false }),
           "top-right",
         );
-        instance.on("error", () =>
-          warn("Nền bản đồ chưa tải được. Kiểm tra mạng hoặc nhập tọa độ."),
-        );
+        instance.on("error", () => {
+          if (!disposed) {
+            loadingMap(false);
+            mapProblem(
+              "Chưa tải được nền OpenStreetMap. Hãy kiểm tra kết nối.",
+            );
+          }
+        });
+        instance.once("load", () => {
+          if (!disposed) loadingMap(false);
+        });
         instance.on("click", (e) => {
           const parsed = coordinate.safeParse({
             lat: +e.lngLat.lat.toFixed(6),
@@ -95,34 +107,42 @@ export function CustomerMap({
           });
           if (parsed.success) pickRef.current?.(parsed.data);
         });
-        if (pins.length > 1)
-          instance.fitBounds(
-            pins.reduce(
-              (b, p) => b.extend(coordinates(p)),
-              new gl.LngLatBounds(),
-            ),
-            { maxZoom: 16, padding: 42, duration: 0 },
-          );
         ready(instance);
       })
-      .catch(() =>
-        warn(
-          "Trình duyệt không mở được bản đồ. Vẫn có thể dùng GPS hoặc nhập tọa độ.",
-        ),
-      );
+      .catch(() => {
+        if (!disposed) {
+          loadingMap(false);
+          mapProblem(
+            "Trình duyệt chưa mở được bản đồ. Kiểm tra WebGL hoặc thử lại.",
+          );
+        }
+      });
     return () => {
       disposed = true;
       cancel();
       document.removeEventListener("visibilitychange", clear);
       instance?.remove();
     };
-  }, [initial, pins]);
+  }, [initial, retry]);
   useEffect(() => {
     if (!map) return;
     let disposed = false;
     const cleanup: (() => void)[] = [];
     void import("maplibre-gl").then((gl) => {
       if (disposed) return;
+      if (!fitted.current && pins.length > 0 && !fix && !point) {
+        fitted.current = true;
+        if (pins.length === 1)
+          map.jumpTo({ center: coordinates(pins[0]!), zoom: 16 });
+        else
+          map.fitBounds(
+            pins.reduce(
+              (b, p) => b.extend(coordinates(p)),
+              new gl.LngLatBounds(),
+            ),
+            { maxZoom: 16, padding: 44, duration: 0 },
+          );
+      }
       const add = (
         p: Position,
         color: string,
@@ -161,6 +181,7 @@ export function CustomerMap({
       warn("GPS không khả dụng.");
       return;
     }
+    warn("");
     locating(true);
     locate(undefined);
     navigator.geolocation.getCurrentPosition(
@@ -190,7 +211,12 @@ export function CustomerMap({
   }
   return (
     <section className="grid gap-3 min-w-0">
-      <div className="field-map">
+      <div className="field-map" aria-busy={loading}>
+        {loading && (
+          <span className="map-problem" role="status">
+            Đang tải OpenStreetMap…
+          </span>
+        )}
         <div
           ref={canvas}
           className="field-canvas"
@@ -205,6 +231,24 @@ export function CustomerMap({
           © OpenStreetMap contributors
         </a>
       </div>
+      {mapError && (
+        <div role="alert">
+          <p>{mapError}</p>
+          <Button
+            type="button"
+            variant="soft"
+            onClick={() => {
+              fitted.current = false;
+              ready(undefined);
+              mapProblem("");
+              loadingMap(true);
+              reload((n) => n + 1);
+            }}
+          >
+            Tải lại bản đồ
+          </Button>
+        </div>
+      )}
       {pick && (
         <details>
           <summary>Nhập tọa độ thủ công</summary>
@@ -275,42 +319,52 @@ export function CustomerMap({
   );
 }
 
-export function CustomerAtlas({ open }: { open: (id: string) => void }) {
+export function CustomerAtlas({
+  open,
+  canRead,
+}: {
+  open: (id: string) => void;
+  canRead: boolean;
+}) {
   const pins = useQuery({
+    enabled: canRead,
     queryKey: ["sales", "pins"],
     queryFn: async () => marker.array().parse(await call("/contacts/pins")),
     gcTime: 0,
   });
-  const [active, show] = useState(false);
-  if (pins.error) return <p role="alert">{feedback(pins.error)}</p>;
-  if (!pins.data) return <p role="status">Đang tải điểm khách…</p>;
+  const rows = canRead && !pins.error ? (pins.data ?? empty) : empty;
   return (
-    <div className="sales reveal">
-      <section className="box grid gap-3">
-        <h2>Vị trí khách hàng · {pins.data.length}</h2>
-        {!active ? (
-          <>
-            <p>
-              OpenStreetMap tải nền theo khu vực đang xem. Ghim và tên khách chỉ
-              được hiển thị trong ứng dụng.
-            </p>
-            <Button onClick={() => show(true)}>
-              <MapPin size={18} />
-              Mở bản đồ
-            </Button>
-          </>
-        ) : (
-          <CustomerMap pins={pins.data} open={open} />
-        )}
+    <div className="sales reveal customer-atlas">
+      <section className="box grid gap-2">
+        <h2>
+          Vị trí khách hàng
+          {canRead && pins.data && !pins.error ? " · " + rows.length : ""}
+        </h2>
+        <CustomerMap pins={rows} open={open} />
+        <small>
+          OpenStreetMap tải nền theo vùng đang xem. Tên khách và ghim không gửi
+          cho nhà cung cấp.
+        </small>
       </section>
       <section className="box">
-        {!pins.data.length && (
-          <p>
-            Chọn Khách hàng → Thêm khách hoặc Sửa hồ sơ để lưu vị trí đã được
-            khách đồng ý.
-          </p>
+        {!canRead ? (
+          <p>Chưa xác nhận quyền xem ghim. Bản đồ vẫn dùng được.</p>
+        ) : pins.error ? (
+          <div role="alert">
+            <p>{feedback(pins.error)}</p>
+            <Button onClick={() => void pins.refetch()}>Tải lại ghim</Button>
+          </div>
+        ) : !pins.data ? (
+          <p role="status">Đang tải ghim khách…</p>
+        ) : (
+          !rows.length && (
+            <p>
+              Vào Khách hàng → Thêm khách hoặc Sửa hồ sơ để lưu vị trí khi khách
+              đồng ý.
+            </p>
+          )
         )}
-        {pins.data.map((p) => (
+        {rows.map((p) => (
           <button key={p.id} className="sale-row" onClick={() => open(p.id)}>
             <MapPin size={18} />
             <span>

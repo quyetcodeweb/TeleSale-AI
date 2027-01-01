@@ -95,7 +95,7 @@ for (const engine of [chromium, webkit]) {
       });
       for (let i = 0; i < 25; i++) {
         try {
-          await page.goto(origin);
+          await page.goto(origin + "/?field-trial=1");
           break;
         } catch {
           if (i === 24 || server.exitCode !== null)
@@ -239,7 +239,10 @@ for (const engine of [chromium, webkit]) {
         route.fulfill({ json: [] }),
       );
       await preview.locator(".dock").getByText("Bản đồ").click();
-      await preview.getByText("Mở bản đồ").click();
+      await expect(preview.locator(".customer-atlas .field-map")).toBeVisible();
+      await expect(
+        preview.getByText(/Khu A|Sơ đồ mô phỏng|Ghi lượt ghé/),
+      ).toHaveCount(0);
       await expect(
         preview.getByText("© OpenStreetMap contributors"),
       ).toBeVisible();
@@ -295,6 +298,25 @@ for (const engine of [chromium, webkit]) {
         engine.name(),
         "PASS GPS separation, map controls and xlsx download",
       );
+      // A missing CRM grant must never switch the default map to the field sandbox.
+      await preview.route("**/api/v1/dashboard", (route) =>
+        route.fulfill({
+          json: {
+            privateCrm: false,
+            crmRetentionDays: null,
+            visits: 0,
+            pending: 0,
+            leads: 0,
+            appointments: [],
+          },
+        }),
+      );
+      await preview.goto(origin + "/index.html#map");
+      await expect(preview.locator(".customer-atlas .field-map")).toBeVisible();
+      await expect(
+        preview.getByText(/Khu A|Sơ đồ mô phỏng|Ghi lượt ghé/),
+      ).toHaveCount(0);
+      await expect(preview.locator(".sample")).toHaveText("OpenStreetMap");
       await isolated.close();
       console.log(engine.name(), "PASS CRM status, slow load and mobile form");
       await click("Thêm");
@@ -720,6 +742,32 @@ for (const engine of [chromium, webkit]) {
           ),
         );
       assert.ok(sw, "service worker unavailable");
+      // Install a stale start document without touching the browser's offline data.
+      await page.evaluate(async () => {
+        const key = (await caches.keys()).find((k) =>
+          k.startsWith("tsai-public-"),
+        );
+        const cache = await caches.open(key);
+        await cache.put(
+          "/",
+          new Response("<h1>Old survey</h1>", {
+            headers: { "content-type": "text/html" },
+          }),
+        );
+      });
+      await page.goto(origin);
+      await expect(page.locator("#login")).toBeVisible();
+      await page.evaluate(async () => {
+        const key = (await caches.keys()).find((k) =>
+          k.startsWith("tsai-public-"),
+        );
+        const cache = await caches.open(key);
+        await cache.put("/", await fetch("/index.html"));
+      });
+      console.log(
+        engine.name(),
+        "PASS network document supersedes stale PWA shell",
+      );
       const keys = await page.evaluate(async () =>
         (
           await Promise.all(
@@ -742,6 +790,12 @@ for (const engine of [chromium, webkit]) {
       );
       await context.setOffline(true);
       await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(page.locator("h1")).toHaveText("Đang ngoại tuyến");
+      await expect(page.getByText("Khảo sát ngoại tuyến")).toHaveCount(0);
+      await context.setOffline(false);
+      await page.goto(origin + "/?field-trial=1");
+      await expect(page.locator("#login")).toBeVisible();
+      await context.setOffline(true);
       await expect(page.locator("h1")).toHaveText("Đang ngoại tuyến");
       await click("Khảo sát ngoại tuyến");
       await expect(

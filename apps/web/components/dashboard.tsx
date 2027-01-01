@@ -55,9 +55,11 @@ const nav = [
 const details: Record<string, string> = {
   "Landing / QR": "Trang tư vấn và QR theo chiến dịch sẽ có ở M6.",
 };
-export function Dashboard() {
+export function Dashboard({ fieldTrial }: { fieldTrial: boolean }) {
   const client = useQueryClient();
-  const [screen, show] = useState("Hôm nay");
+  const [screen, show] = useState(() =>
+    window.location.hash === "#map" ? "Bản đồ" : "Hôm nay",
+  );
   const [start, setStart] = useState("");
   function navigate(title: string, initial = "") {
     if (
@@ -87,7 +89,8 @@ export function Dashboard() {
     queryFn: dashboard,
     refetchInterval: 60000,
   });
-  const sync = useFieldSync(data?.privateCrm === false);
+  const trial = fieldTrial && data?.privateCrm === false;
+  const sync = useFieldSync(trial);
   useEffect(() => {
     if (error instanceof ApiFailure && error.status === 401)
       client.setQueryData(["session"], null);
@@ -197,13 +200,15 @@ export function Dashboard() {
           </div>
           <div className="flex items-center gap-3">
             <span className="sample" role="status">
-              {!data
-                ? error
-                  ? "Chưa kết nối"
-                  : "Đang tải"
-                : data.privateCrm
-                  ? "CRM riêng"
-                  : "Dữ liệu mẫu"}
+              {screen === "Bản đồ" && !trial
+                ? "OpenStreetMap"
+                : !data
+                  ? error
+                    ? "Chưa kết nối"
+                    : "Đang tải"
+                  : data.privateCrm
+                    ? "CRM riêng"
+                    : "Dữ liệu mẫu"}
             </span>
             <button
               aria-label="Tài khoản"
@@ -227,18 +232,15 @@ export function Dashboard() {
             start={start}
             goCatalog={() => navigate("Kho kiến thức")}
           />
-        ) : screen === "Bản đồ" && data?.privateCrm ? (
-          <CustomerAtlas
-            open={(id) => navigate("Khách hàng", "contact/" + id)}
-          />
-        ) : screen === "Bản đồ" && data?.privateCrm === false ? (
+        ) : screen === "Bản đồ" && trial ? (
           <Field
             sync={sync}
-            convert={
-              data?.privateCrm === false
-                ? (id) => navigate("Khách hàng", "visit/" + id)
-                : undefined
-            }
+            convert={(id) => navigate("Khách hàng", "visit/" + id)}
+          />
+        ) : screen === "Bản đồ" ? (
+          <CustomerAtlas
+            canRead={data?.privateCrm === true && !error}
+            open={(id) => navigate("Khách hàng", "contact/" + id)}
           />
         ) : screen === "Marketing" ? (
           <Marketing />

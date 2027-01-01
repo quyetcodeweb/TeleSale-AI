@@ -42,6 +42,39 @@
   font-size: 16px;
   color: var(--foreground);
 }
+.app-update {
+  position: sticky;
+  z-index: 50;
+  top: max(8px, env(safe-area-inset-top));
+  margin: 0 auto;
+  width: min(94%, 580px);
+  border-radius: 24px;
+  padding: 12px 14px;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  font-size: 14px;
+}
+.app-update button {
+  flex-shrink: 0;
+}
+.customer-atlas .field-map {
+  height: clamp(310px, 52svh, 660px);
+  margin-top: 0;
+}
+.customer-atlas .box:first-child {
+  padding: 14px;
+}
+.customer-atlas .box:first-child h2 {
+  padding: 3px 4px;
+}
+.customer-atlas .sales-actions button {
+  width: 100%;
+}
+.customer-atlas small {
+  line-height: 1.45;
+  color: var(--secondary);
+}
 .field-map {
   position: relative;
   isolation: isolate;

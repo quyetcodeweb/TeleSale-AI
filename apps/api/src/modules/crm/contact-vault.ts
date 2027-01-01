@@ -26,7 +26,37 @@ export const locationSchema = z
   })
   .refine((v) => !!v.address || !!v.point);
 export type CustomerLocation = z.infer<typeof locationSchema>;
+export const surveySchema = z.strictObject({
+  provider: z.enum([
+    "UNKNOWN",
+    "NONE",
+    "FPT",
+    "VNPT",
+    "VIETTEL",
+    "SCTV",
+    "OTHER",
+  ]),
+  services: z
+    .array(z.enum(["INTERNET", "TV", "CAMERA", "MOBILE", "OTHER"]))
+    .max(5)
+    .refine((v) => new Set(v).size === v.length),
+  potential: z.enum(["UNKNOWN", "YES", "NO"]),
+  result: z
+    .enum([
+      "NOT_REACHED",
+      "NO_ANSWER",
+      "NO_INTEREST",
+      "INTERESTED",
+      "FOLLOW_UP",
+      "EXISTING_CUSTOMER",
+    ])
+    .optional(),
+  visitOn: z.iso.date().optional(),
+});
+export type Survey = z.infer<typeof surveySchema>;
 const identity = z.strictObject({
+  survey: surveySchema.optional(),
+  surveyConsentAt: z.iso.datetime().optional(),
   location: locationSchema.optional(),
   exportAllowed: z.boolean().optional(),
   locationConsentAt: z.iso.datetime().optional(),

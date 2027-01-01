@@ -725,6 +725,42 @@
         ]
       }
     },
+    "/api/v1/imagery/{grid}": {
+      "get": {
+        "operationId": "ImageryController_image",
+        "parameters": [
+          {
+            "name": "grid",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Imagery"
+        ]
+      }
+    },
     "/api/v1/leads": {
       "get": {
         "operationId": "LeadsController_list",
@@ -3871,6 +3907,9 @@
       "ContactView": {
         "type": "object",
         "properties": {
+          "survey": {
+            "type": "object"
+          },
           "location": {
             "type": "object"
           },
@@ -3927,6 +3966,15 @@
       "Pin": {
         "type": "object",
         "properties": {
+          "visitOn": {
+            "type": "string"
+          },
+          "potential": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -3976,6 +4024,14 @@
           "phone": {
             "type": "string",
             "example": "0000000001"
+          },
+          "survey": {
+            "type": "object",
+            "nullable": true,
+            "description": "Current provider, services, potential, result and planned visit date (YYYY-MM-DD, Vietnam). Null clears the survey."
+          },
+          "surveyConsent": {
+            "type": "boolean"
           },
           "location": {
             "type": "object",
@@ -4027,6 +4083,14 @@
           "phone": {
             "type": "string",
             "example": "0000000001"
+          },
+          "survey": {
+            "type": "object",
+            "nullable": true,
+            "description": "Current provider, services, potential, result and planned visit date (YYYY-MM-DD, Vietnam). Null clears the survey."
+          },
+          "surveyConsent": {
+            "type": "boolean"
           },
           "location": {
             "type": "object",

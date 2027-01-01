@@ -4,6 +4,7 @@ import "@fontsource-variable/nunito-sans";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
 import "./field.css";
+import "./atlas.css";
 import "./marketing.css";
 export const viewport: Viewport = {
   width: "device-width",

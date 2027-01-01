@@ -41,8 +41,45 @@ export const articles = {
   EQUIPMENT: "Thiết bị",
   SUPPORT: "Chăm sóc",
 };
+export const providers = {
+  UNKNOWN: "Chưa rõ",
+  NONE: "Chưa lắp mạng",
+  FPT: "FPT Telecom",
+  VNPT: "VNPT",
+  VIETTEL: "Viettel",
+  SCTV: "SCTV",
+  OTHER: "Khác",
+};
+export const currentServices = {
+  ...services,
+  MOBILE: "Di động",
+  OTHER: "Dịch vụ khác",
+};
+export const potential = {
+  UNKNOWN: "Chưa đánh giá",
+  YES: "Tiềm năng",
+  NO: "Chưa có nhu cầu",
+};
+export const visitResults = {
+  NOT_REACHED: "Chưa tiếp cận",
+  NO_ANSWER: "Không gặp",
+  NO_INTEREST: "Không quan tâm",
+  INTERESTED: "Quan tâm",
+  FOLLOW_UP: "Hẹn gặp lại",
+  EXISTING_CUSTOMER: "Khách hiện hữu",
+};
+export const codes = <T extends Record<string, string>>(labels: T) =>
+  z.enum(Object.keys(labels) as (keyof T & string)[]);
+export const surveySchema = z.object({
+  provider: codes(providers),
+  services: z.array(codes(currentServices)),
+  potential: codes(potential),
+  result: codes(visitResults).optional(),
+  visitOn: z.iso.date().optional(),
+});
 const entity = z.object({ id: z.string(), version: z.number() });
 export const contact = entity.extend({
+  survey: surveySchema.optional(),
   fixtureName: z.string(),
   phoneLookup: z.string().nullable(),
   name: z.string().optional(),

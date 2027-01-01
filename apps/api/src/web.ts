@@ -19,7 +19,7 @@ export function serveWeb(app: NestExpressApplication) {
     "script-src 'self' " + hashes.join(" "),
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://tile.openstreetmap.org",
-    "connect-src 'self' https://tile.openstreetmap.org",
+    "connect-src 'self' https://tile.openstreetmap.org https://tiles.openfreemap.org",
     "worker-src 'self'",
     "object-src 'none'",
     "frame-ancestors 'none'",

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   Plus,
   Search,
@@ -12,6 +12,10 @@ import {
 import { Button } from "../ui/button";
 import {
   channels,
+  providers,
+  potential,
+  visitResults,
+  currentServices,
   tags,
   stages,
   services,
@@ -27,7 +31,10 @@ import { Dialog } from "../common";
 import { call, write } from "@/lib/api";
 import { Choice, Tick, Form, Waiting } from "./forms";
 import { Opportunity } from "./opportunity";
-function ContactForm({
+import { StreetHint } from "./street-hint";
+export function ContactForm({
+  initialPoint,
+  planning = false,
   retention,
   person,
   close,
@@ -35,13 +42,26 @@ function ContactForm({
 }: {
   retention: number | "MANUAL" | null;
   person?: Contact;
+  initialPoint?: Position;
+  planning?: boolean;
   close: () => void;
   pick: (id: string) => void;
 }) {
   const [address, setAddress] = useState(person?.location?.address ?? "");
   const [point, pickPoint] = useState<Position | undefined>(
-    person?.location?.point,
+    person?.location?.point ?? initialPoint,
   );
+  const [survey, enableSurvey] = useState(planning || !!person?.survey);
+  const [lookup, enableLookup] = useState(!!initialPoint);
+  const touched = useRef(!!person?.location?.address);
+  const suggest = useCallback((street: string) => {
+    if (!touched.current) setAddress(street);
+  }, []);
+  function choose(p?: Position) {
+    pickPoint(p);
+    enableLookup(!!p);
+    if (!touched.current) setAddress("");
+  }
   const [map, showMap] = useState(false);
   const [duplicate, setDuplicate] = useState<Contact>();
   return (
@@ -54,6 +74,18 @@ function ContactForm({
           ...(retention
             ? {
                 name: f("name").trim(),
+                survey: survey
+                  ? {
+                      provider: f("provider"),
+                      services: Object.keys(currentServices).filter((k) =>
+                        f("using-" + k),
+                      ),
+                      potential: f("potential"),
+                      result: f("result") || undefined,
+                      visitOn: f("visitOn") || undefined,
+                    }
+                  : null,
+                surveyConsent: !!f("surveyConsent"),
                 location:
                   point || address.trim()
                     ? { address: address.trim() || undefined, point }
@@ -89,11 +121,10 @@ function ContactForm({
       {retention ? (
         <>
           <p>
-            Chỉ nhập thông tin khách đã đồng ý tư vấn và lưu tại Singapore.{" "}
+            Chỉ ghi thông tin khách đồng ý cung cấp.{" "}
             {retention === "MANUAL"
               ? "Xóa khi hết mục đích tư vấn hoặc khách yêu cầu."
               : "Hạn lưu " + retention + " ngày từ khi tạo."}{" "}
-            Không gửi hồ sơ sang AI.
           </p>
           <label>
             Họ tên
@@ -171,12 +202,36 @@ function ContactForm({
               autoComplete="off"
               maxLength={160}
               value={address}
-              onChange={(e) => setAddress(e.target.value)}
+              placeholder="Số nhà, đường, phường/xã…"
+              onChange={(e) => {
+                touched.current = true;
+                setAddress(e.target.value);
+              }}
             />
           </label>
+          {point && lookup && (
+            <StreetHint
+              key={point.lat + "," + point.lng}
+              point={point}
+              suggest={suggest}
+              apply={(street) => {
+                touched.current = true;
+                setAddress(street);
+              }}
+            />
+          )}
+          {point && !lookup && (
+            <Button
+              type="button"
+              variant="soft"
+              onClick={() => enableLookup(true)}
+            >
+              Gợi ý tên đường
+            </Button>
+          )}
           <small>
-            Chỉ mở nếu đồng ý tải nền OpenStreetMap. Nhà cung cấp có thể suy ra
-            vùng đang xem.
+            OpenStreetMap và OpenFreeMap nhận vùng xem. Gợi ý tên đường được
+            tính trên máy.
           </small>
           <Button type="button" variant="soft" onClick={() => showMap(!map)}>
             {map ? "Đóng bản đồ" : "Chọn vị trí trên bản đồ"}
@@ -187,7 +242,7 @@ function ContactForm({
                 Nền OpenStreetMap tải theo khu vực đang xem. Ghim chỉ lưu khi
                 xác nhận và lưu hồ sơ.
               </small>
-              <CustomerMap point={point} pick={pickPoint} />
+              <CustomerMap point={point} pick={choose} />
             </>
           )}
           {point && (
@@ -198,7 +253,7 @@ function ContactForm({
               <Button
                 type="button"
                 variant="ghost"
-                onClick={() => pickPoint(undefined)}
+                onClick={() => choose(undefined)}
               >
                 Bỏ ghim
               </Button>
@@ -211,6 +266,83 @@ function ContactForm({
               title="Khách đồng ý lưu địa chỉ hoặc ghim đã chọn tại Singapore để tư vấn."
             />
           )}
+          <section className="survey-panel">
+            <label className="tick">
+              <input
+                type="checkbox"
+                checked={survey}
+                onChange={(e) => enableSurvey(e.target.checked)}
+              />
+              Khảo sát và kế hoạch ghé
+            </label>
+            {survey ? (
+              <div className="grid gap-3">
+                <Choice
+                  title="Nhà mạng đang dùng"
+                  name="provider"
+                  items={providers}
+                  value={person?.survey?.provider}
+                />
+                <fieldset>
+                  <legend>Dịch vụ đang dùng</legend>
+                  <div className="survey-options">
+                    {Object.entries(currentServices).map(([k, v]) => (
+                      <Tick
+                        key={k}
+                        title={v}
+                        name={"using-" + k}
+                        checked={person?.survey?.services.some((s) => s === k)}
+                      />
+                    ))}
+                  </div>
+                </fieldset>
+                <Choice
+                  title="Đánh giá tiềm năng"
+                  name="potential"
+                  items={potential}
+                  value={person?.survey?.potential}
+                />
+                <label>
+                  Kết quả gặp
+                  <select
+                    name="result"
+                    defaultValue={person?.survey?.result ?? ""}
+                  >
+                    <option value="">Chưa ghi nhận</option>
+                    {Object.entries(visitResults).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Ngày dự định ghé
+                  <input
+                    type="date"
+                    name="visitOn"
+                    defaultValue={person?.survey?.visitOn}
+                  />
+                </label>
+                <small>
+                  {point
+                    ? "Ghim tím sẽ hiện ngày ghé. Xóa ngày để bỏ kế hoạch."
+                    : "Chọn vị trí để hiện kế hoạch trên bản đồ."}
+                </small>
+                <Tick
+                  name="surveyConsent"
+                  required
+                  title="Khách đồng ý lưu khảo sát và kế hoạch tại Singapore."
+                />
+              </div>
+            ) : (
+              <small>
+                {person?.survey
+                  ? "Khảo sát và ngày ghé sẽ được xóa khi lưu."
+                  : "Ghi nhà mạng, dịch vụ, tiềm năng và ngày dự định ghé."}
+              </small>
+            )}
+          </section>
           <Tick
             name="export"
             title="Khách cho phép đưa hồ sơ này vào tệp Excel cá nhân."
@@ -351,7 +483,7 @@ export function Customers({
                 {people.length
                   ? "Thử đổi bộ lọc hoặc từ khóa."
                   : retention
-                    ? "CRM đã sẵn sàng. Chỉ thêm khách đã đồng ý tư vấn và lưu hồ sơ tại Singapore."
+                    ? "Danh bạ đã sẵn sàng. Thêm khách khi được đồng ý tư vấn."
                     : "Tạo hồ sơ, ghi nhận đồng ý rồi thêm cơ hội tư vấn."}
               </p>
             </section>
@@ -432,12 +564,34 @@ export function Customers({
           <section className="box summary">
             <h2>{person.name ?? person.fixtureName}</h2>
             {person.name && !person.retireAt && (
-              <small>{person.fixtureName} · CRM trực tuyến</small>
+              <small>{person.fixtureName} · Hồ sơ trực tuyến</small>
             )}
             {person.retireAt && (
               <small>
                 {person.fixtureName} · Hạn lưu {stamp(person.retireAt)}
               </small>
+            )}
+            {person.survey && (
+              <div className="survey-panel">
+                <b>
+                  {providers[person.survey.provider]} ·{" "}
+                  {potential[person.survey.potential]}
+                </b>
+                <p>
+                  {person.survey.services
+                    .map((k) => currentServices[k])
+                    .join(" · ") || "Chưa ghi dịch vụ"}
+                </p>
+                {person.survey.result && (
+                  <p>{visitResults[person.survey.result]}</p>
+                )}
+                {person.survey.visitOn && (
+                  <p>
+                    Dự định ghé ·{" "}
+                    {person.survey.visitOn.split("-").reverse().join("/")}
+                  </p>
+                )}
+              </div>
             )}
             {person.location?.address && (
               <p>Địa chỉ · {person.location.address}</p>

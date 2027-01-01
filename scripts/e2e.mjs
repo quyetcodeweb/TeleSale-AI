@@ -182,14 +182,18 @@ for (const engine of [chromium, webkit]) {
         "Đang kiểm tra chế độ",
       );
       ready.resolve();
-      await expect(preview.locator("dialog")).toContainText("Đã bật CRM riêng");
+      await expect(preview.locator("dialog")).toContainText(
+        "Đã bật quản lý khách hàng",
+      );
       await preview.getByLabel("Đóng", { exact: true }).click();
       await expect(preview.locator(".quick p")).toBeVisible();
-      await expect(preview.locator(".quick p")).toContainText("CRM trực tuyến");
+      await expect(preview.locator(".quick p")).toContainText(
+        "Quản lý khách hàng",
+      );
       await preview.setViewportSize({ width: 375, height: 812 });
       await preview.locator(".dock").getByText("Khách hàng").click();
-      await expect(preview.locator(".sample")).toHaveText("CRM riêng");
-      await expect(preview.getByText(/CRM đã sẵn sàng/)).toBeVisible();
+      await expect(preview.locator(".sample")).toHaveText("Đã kết nối");
+      await expect(preview.getByText(/Danh bạ đã sẵn sàng/)).toBeVisible();
       await preview.getByRole("button", { name: "Thêm khách" }).click();
       await expect(preview.getByLabel("Họ tên")).toBeVisible();
       await expect(preview.getByLabel("Số di động Việt Nam")).toBeVisible();
@@ -235,8 +239,45 @@ for (const engine of [chromium, webkit]) {
       await preview.getByText("Bỏ ghim").click();
       await expect(preview.locator("[name=locate]")).toHaveCount(0);
       await preview.getByLabel("Đóng", { exact: true }).click();
+      const planned = {
+        id: randomUUID(),
+        label: "CRM-QA",
+        lat: 16.3,
+        lng: 106.2,
+        potential: "YES",
+        visitOn: "2027-02-08",
+      };
       await preview.route("**/api/v1/contacts/pins", (route) =>
-        route.fulfill({ json: [] }),
+        route.fulfill({ json: [planned] }),
+      );
+      await preview.route("**/api/v1/contacts/" + planned.id, (route) =>
+        route.fulfill({
+          json: {
+            id: planned.id,
+            fixtureName: planned.label,
+            version: 1,
+            name: "Hồ sơ kỹ thuật",
+            phoneLookup: null,
+            tag: "HOME",
+            contactMethod: "CALL",
+            doNotContact: false,
+            location: { point: { lat: planned.lat, lng: planned.lng } },
+            survey: {
+              provider: "VNPT",
+              services: ["INTERNET", "TV"],
+              potential: "YES",
+              visitOn: planned.visitOn,
+            },
+          },
+        }),
+      );
+      const image = await require("sharp")({
+        create: { width: 256, height: 256, channels: 3, background: "#204330" },
+      })
+        .jpeg()
+        .toBuffer();
+      await preview.route("**/api/v1/imagery/*", (route) =>
+        route.fulfill({ body: image, contentType: "image/jpeg" }),
       );
       await preview.locator(".dock").getByText("Bản đồ").click();
       await expect(preview.locator(".customer-atlas .field-map")).toBeVisible();
@@ -250,7 +291,64 @@ for (const engine of [chromium, webkit]) {
       await preview.screenshot({
         path: "test-results/" + engine.name() + "-crm-map.png",
       });
+      await preview.locator(".atlas-pin.planned").waitFor();
+      await preview.getByText("Vệ tinh", { exact: true }).click();
+      await expect(preview.getByText(/Đang tải ảnh vệ tinh/)).toHaveCount(0, {
+        timeout: 12000,
+      });
+      await expect(preview.getByText(/Thiếu ảnh/)).toHaveCount(0);
+      await expect(preview.locator(".atlas-surface [role=alert]")).toHaveCount(
+        0,
+      );
+      await expect(preview.locator(".atlas-credit")).toContainText("2021");
+      await preview.getByText("Bản đồ đường", { exact: true }).click();
+      await preview.getByRole("button", { name: /Kế hoạch 1/ }).click();
+      await preview.getByLabel("Lọc ngày ghé").fill("2027-02-09");
+      await expect(preview.locator(".atlas-pin")).toHaveCount(0);
+      await preview.getByLabel("Lọc ngày ghé").fill(planned.visitOn);
+      await preview.locator(".atlas-pin.planned").click({ timeout: 7000 });
+      await preview
+        .getByText("Chỉ đường", { exact: true })
+        .click({ timeout: 7000 });
+      const url = new URL(
+        await preview
+          .getByText("Mở Google Maps", { exact: true })
+          .getAttribute("href"),
+      );
+      assert.deepEqual(
+        [...url.searchParams.entries()],
+        [
+          ["api", "1"],
+          ["destination", "16.3,106.2"],
+        ],
+      );
+      await preview.getByLabel("Đóng", { exact: true }).click();
+      await preview.getByText("Sửa kế hoạch").click();
+      await expect(preview.locator("[name=provider]")).toHaveValue("VNPT");
+      await expect(preview.locator("[name=using-TV]")).toBeChecked();
+      await expect(preview.locator("[name=visitOn]")).toHaveValue(
+        planned.visitOn,
+      );
+      await preview.getByLabel("Đóng", { exact: true }).click();
+      await preview.getByLabel("Bỏ chọn ghim").click();
+      await preview.getByText("Thêm tại GPS").click();
+      await expect(preview.locator("dialog")).toContainText("-33.123456");
+      await preview.getByLabel("Khảo sát và kế hoạch ghé").check();
+      await preview.locator("[name=provider]").selectOption("VIETTEL");
+      await preview.locator("[name=using-CAMERA]").check();
+      await preview.locator("[name=potential]").selectOption("YES");
+      await expect(preview.locator("[name=surveyConsent]")).toHaveAttribute(
+        "required",
+        "",
+      );
+      await preview.locator("[name=address]").fill("QA");
+      await expect(preview.locator("[name=address]")).toHaveValue("QA");
+      await preview.getByLabel("Đóng", { exact: true }).click();
       assert.deepEqual(sent, []);
+      console.log(
+        engine.name(),
+        "PASS satellite, schedule, directions confirmation, GPS add, editable survey",
+      );
       const contactRoute = /\/api\/v1\/contacts\?/;
       await preview.route(contactRoute, (route) =>
         route.fulfill({

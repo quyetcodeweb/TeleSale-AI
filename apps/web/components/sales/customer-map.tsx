@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { SatelliteSwitch } from "./satellite";
+import { codes, potential, visitResults } from "@/lib/sales";
 import type { Map as GLMap } from "maplibre-gl";
-import { MapPin, LocateFixed, ChevronRight } from "lucide-react";
+import { LocateFixed, UserRoundPlus } from "lucide-react";
 import { z } from "zod";
-import { call, feedback } from "@/lib/api";
+
 import { Button } from "../ui/button";
 
 export const coordinate = z.object({
@@ -11,19 +12,33 @@ export const coordinate = z.object({
   lng: z.number().min(-180).max(180),
 });
 export type Position = z.infer<typeof coordinate>;
-const marker = coordinate.extend({ id: z.uuid(), label: z.string() });
-type Pin = z.infer<typeof marker>;
+export const marker = coordinate.extend({
+  id: z.uuid(),
+  label: z.string(),
+  visitOn: z.iso.date().optional(),
+  potential: codes(potential).optional(),
+  result: codes(visitResults).optional(),
+});
+export type Pin = z.infer<typeof marker>;
 const coordinates = (p: Position): [number, number] => [p.lng, p.lat];
 const empty: Pin[] = [];
 export function CustomerMap({
   point,
   pick,
   pins = empty,
+  atlas = false,
+  create,
+  focus,
+  clear,
   open,
 }: {
   point?: Position;
   pick?: (p?: Position) => void;
   pins?: Pin[];
+  atlas?: boolean;
+  create?: (p: Position) => void;
+  focus?: Pin;
+  clear?: () => void;
   open?: (id: string) => void;
 }) {
   const canvas = useRef<HTMLDivElement>(null);
@@ -34,10 +49,21 @@ export function CustomerMap({
   const [fix, locate] = useState<Position & { accuracy: number }>();
   const request = useRef(0);
   const [initial] = useState(() => point);
+  const fitted = useRef(false);
+  useEffect(() => {
+    if (map && focus) {
+      fitted.current = true;
+      map.jumpTo({
+        center: coordinates(focus),
+        zoom: map.getContainer().dataset.satellite
+          ? 14
+          : Math.max(16, map.getZoom()),
+      });
+    }
+  }, [map, focus]);
   const [retry, reload] = useState(0);
   const [loading, loadingMap] = useState(true);
   const [mapError, mapProblem] = useState("");
-  const fitted = useRef(false);
   const pickRef = useRef(pick);
   useEffect(() => {
     pickRef.current = pick;
@@ -105,7 +131,12 @@ export function CustomerMap({
             lat: +e.lngLat.lat.toFixed(6),
             lng: +e.lngLat.lng.toFixed(6),
           });
-          if (parsed.success) pickRef.current?.(parsed.data);
+          if (parsed.success) {
+            cancel();
+            locating(false);
+            fitted.current = true;
+            pickRef.current?.(parsed.data);
+          }
         });
         ready(instance);
       })
@@ -143,39 +174,86 @@ export function CustomerMap({
             { maxZoom: 16, padding: 44, duration: 0 },
           );
       }
-      const add = (
-        p: Position,
-        color: string,
-        label: string,
-        activate?: () => void,
-      ) => {
+      const add = (p: Position, color: string, label: string) => {
         const m = new gl.Marker({ color }).setLngLat(coordinates(p)).addTo(map);
         const el = m.getElement();
         el.title = label;
         el.setAttribute("aria-label", label);
-        if (activate)
-          el.onclick = (e) => {
-            e.stopPropagation();
-            activate();
-          };
+
         cleanup.push(() => m.remove());
       };
-      if (fix) add(fix, "#2563eb", "Vị trí của tôi");
+      if (fix) {
+        const dot = document.createElement("div");
+        dot.className = "atlas-fix";
+        dot.setAttribute("aria-label", "Vị trí của tôi");
+        const circle = document.createElement("span");
+        dot.append(circle);
+        const scale = () => {
+          const diameter =
+            (fix.accuracy * 2 * 512 * 2 ** map.getZoom()) /
+            (40075016.69 * Math.cos((fix.lat * Math.PI) / 180));
+          circle.style.width = circle.style.height =
+            Math.min(5000, diameter) + "px";
+        };
+        scale();
+        map.on("zoom", scale);
+        const gps = new gl.Marker({ element: dot, anchor: "center" })
+          .setLngLat(coordinates(fix))
+          .addTo(map);
+        cleanup.push(() => {
+          map.off("zoom", scale);
+          gps.remove();
+        });
+      }
       if (point) add(point, "#d34b22", "Ghim khách");
-      for (const p of pins) add(p, "#d34b22", p.label, () => open?.(p.id));
+      for (const p of pins) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className =
+          "atlas-pin" +
+          (p.visitOn ? " planned" : p.potential === "YES" ? " warm" : "") +
+          (focus?.id === p.id ? " chosen" : "");
+        button.setAttribute(
+          "aria-label",
+          p.label +
+            (p.visitOn
+              ? " · Hẹn " + p.visitOn
+              : p.potential === "YES"
+                ? " · Tiềm năng"
+                : ""),
+        );
+        const badge = document.createElement("span");
+        badge.textContent = p.visitOn
+          ? p.visitOn.slice(-2)
+          : p.potential === "YES"
+            ? "★"
+            : "•";
+        button.append(badge);
+        button.onclick = (e) => {
+          e.stopPropagation();
+          open?.(p.id);
+        };
+        const m = new gl.Marker({ element: button, anchor: "bottom" })
+          .setLngLat(coordinates(p))
+          .addTo(map);
+        cleanup.push(() => m.remove());
+      }
     });
     return () => {
       disposed = true;
       cleanup.forEach((f) => f());
     };
-  }, [map, point, fix, pins, open]);
+  }, [map, point, fix, pins, open, focus]);
   useEffect(() => {
     if (!fix) return;
-    map?.jumpTo({ center: coordinates(fix), zoom: 17 });
+    map?.jumpTo({
+      center: coordinates(fix),
+      zoom: map.getContainer().dataset.satellite ? 14 : 17,
+    });
     const timer = setTimeout(() => locate(undefined), 60000);
     return () => clearTimeout(timer);
   }, [map, fix]);
-  function gps() {
+  function gps(addHere = false) {
     const id = ++request.current;
     if (!navigator.geolocation) {
       warn("GPS không khả dụng.");
@@ -196,7 +274,10 @@ export function CustomerMap({
           warn("GPS ngoài vùng hiển thị.");
           return;
         }
+        clear?.();
+        fitted.current = true;
         locate({ ...pos.data, accuracy: Math.ceil(coords.accuracy) });
+        if (addHere) create?.(pos.data);
       },
       () => {
         if (request.current === id) {
@@ -210,10 +291,10 @@ export function CustomerMap({
     );
   }
   return (
-    <section className="grid gap-3 min-w-0">
+    <section className={"grid gap-3 min-w-0" + (focus ? " is-focused" : "")}>
       <div className="field-map" aria-busy={loading}>
         {loading && (
-          <span className="map-problem" role="status">
+          <span className="map-problem atlas-loading" role="status">
             Đang tải OpenStreetMap…
           </span>
         )}
@@ -222,6 +303,7 @@ export function CustomerMap({
           className="field-canvas"
           aria-label="Bản đồ vị trí khách"
         />
+        {map && <SatelliteSwitch map={map} />}
         <a
           className="map-label"
           target="_blank"
@@ -249,7 +331,7 @@ export function CustomerMap({
           </Button>
         </div>
       )}
-      {pick && (
+      {pick && !atlas && (
         <details>
           <summary>Nhập tọa độ thủ công</summary>
           <label>
@@ -292,11 +374,30 @@ export function CustomerMap({
       )}
       {error && <p role="alert">{error}</p>}
       <div className="sales-actions">
-        <Button type="button" variant="soft" disabled={busy} onClick={gps}>
+        <Button
+          type="button"
+          variant="soft"
+          disabled={busy}
+          onClick={() => gps()}
+        >
           <LocateFixed size={18} />
           {busy ? "Đang định vị…" : "Vị trí của tôi"}
         </Button>
-        {fix && pick && (
+        {atlas && create && !focus && (
+          <Button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              if (point) create(point);
+              else if (fix) create({ lat: fix.lat, lng: fix.lng });
+              else gps(true);
+            }}
+          >
+            <UserRoundPlus size={18} />
+            {point || fix ? "Thêm khách tại đây" : "Thêm tại GPS"}
+          </Button>
+        )}
+        {fix && pick && !atlas && (
           <Button
             type="button"
             onClick={() => pick({ lat: fix.lat, lng: fix.lng })}
@@ -311,72 +412,20 @@ export function CustomerMap({
           giây
         </p>
       )}
-      <small>
-        {pick ? "Chạm bản đồ để đặt ghim khách. " : ""}Màu xanh là vị trí máy,
-        màu cam là ghim khách. GPS không tự lưu.
-      </small>
-    </section>
-  );
-}
-
-export function CustomerAtlas({
-  open,
-  canRead,
-}: {
-  open: (id: string) => void;
-  canRead: boolean;
-}) {
-  const pins = useQuery({
-    enabled: canRead,
-    queryKey: ["sales", "pins"],
-    queryFn: async () => marker.array().parse(await call("/contacts/pins")),
-    gcTime: 0,
-  });
-  const rows = canRead && !pins.error ? (pins.data ?? empty) : empty;
-  return (
-    <div className="sales reveal customer-atlas">
-      <section className="box grid gap-2">
-        <h2>
-          Vị trí khách hàng
-          {canRead && pins.data && !pins.error ? " · " + rows.length : ""}
-        </h2>
-        <CustomerMap pins={rows} open={open} />
+      {atlas ? (
         <small>
-          OpenStreetMap tải nền theo vùng đang xem. Tên khách và ghim không gửi
-          cho nhà cung cấp.
+          {point
+            ? "Đang chọn ghim cam. Chạm lại để đổi vị trí."
+            : fix
+              ? "Chấm xanh là vị trí máy. Chạm bản đồ để chỉnh."
+              : "Chạm bản đồ để đặt ghim hoặc dùng vị trí của tôi."}
         </small>
-      </section>
-      <section className="box">
-        {!canRead ? (
-          <p>Chưa xác nhận quyền xem ghim. Bản đồ vẫn dùng được.</p>
-        ) : pins.error ? (
-          <div role="alert">
-            <p>{feedback(pins.error)}</p>
-            <Button onClick={() => void pins.refetch()}>Tải lại ghim</Button>
-          </div>
-        ) : !pins.data ? (
-          <p role="status">Đang tải ghim khách…</p>
-        ) : (
-          !rows.length && (
-            <p>
-              Vào Khách hàng → Thêm khách hoặc Sửa hồ sơ để lưu vị trí khi khách
-              đồng ý.
-            </p>
-          )
-        )}
-        {rows.map((p) => (
-          <button key={p.id} className="sale-row" onClick={() => open(p.id)}>
-            <MapPin size={18} />
-            <span>
-              <b>{p.label}</b>
-              <small>
-                {p.lat}, {p.lng}
-              </small>
-            </span>
-            <ChevronRight size={18} />
-          </button>
-        ))}
-      </section>
-    </div>
+      ) : (
+        <small>
+          {pick ? "Chạm bản đồ để đặt ghim khách. " : ""}Màu xanh là vị trí máy,
+          màu cam là ghim khách. GPS không tự lưu.
+        </small>
+      )}
+    </section>
   );
 }

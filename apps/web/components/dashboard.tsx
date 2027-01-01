@@ -30,7 +30,7 @@ import { Brand, Dialog } from "./common";
 import { Button } from "./ui/button";
 import { ApiFailure, dashboard, feedback, signOut } from "@/lib/api";
 
-import { CustomerAtlas } from "./sales/customer-map";
+import { CustomerAtlas } from "./sales/customer-atlas";
 import { Customers } from "./sales/customers";
 import { Catalog } from "./sales/catalog";
 import { Report } from "./sales/report";
@@ -137,7 +137,7 @@ export function Dashboard({ fieldTrial }: { fieldTrial: boolean }) {
   const chosen = meetings.find((entry) => entry.id === sheet);
   const stats = [
     {
-      name: "Lead mới",
+      name: "Khách mới cần tư vấn",
       amount: data?.leads,
       icon: UsersRound,
       target: "Khách hàng",
@@ -207,7 +207,7 @@ export function Dashboard({ fieldTrial }: { fieldTrial: boolean }) {
                     ? "Chưa kết nối"
                     : "Đang tải"
                   : data.privateCrm
-                    ? "CRM riêng"
+                    ? "Đã kết nối"
                     : "Dữ liệu mẫu"}
             </span>
             <button
@@ -239,6 +239,7 @@ export function Dashboard({ fieldTrial }: { fieldTrial: boolean }) {
           />
         ) : screen === "Bản đồ" ? (
           <CustomerAtlas
+            retention={retention}
             canRead={data?.privateCrm === true && !error}
             open={(id) => navigate("Khách hàng", "contact/" + id)}
           />
@@ -396,7 +397,7 @@ export function Dashboard({ fieldTrial }: { fieldTrial: boolean }) {
                 <h2>Thao tác nhanh</h2>
                 <p>
                   {data.privateCrm
-                    ? "CRM trực tuyến nhận hồ sơ khách đã đồng ý. Kiểm tra nguồn gói cước trước khi tư vấn."
+                    ? "Quản lý khách hàng, lịch hẹn và các điểm cần ghé."
                     : "Sử dụng dữ liệu mô phỏng"}
                 </p>
                 {["Thêm khách hàng", "Bản đồ", "Kho kiến thức", "KPI"].map(
@@ -444,7 +445,7 @@ export function Dashboard({ fieldTrial }: { fieldTrial: boolean }) {
               <span className="flex items-center gap-2 font-bold">
                 <BadgeCheck size={19} />
                 {chosen.done ? "Đã xong" : "Chờ xử lý"} ·{" "}
-                {data?.privateCrm ? "CRM riêng" : "Dữ liệu mẫu"}
+                {data?.privateCrm ? "Đã kết nối" : "Dữ liệu mẫu"}
               </span>
             </>
           ) : sheet === "Đăng xuất" ? (

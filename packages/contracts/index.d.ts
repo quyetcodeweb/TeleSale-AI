@@ -276,6 +276,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/imagery/{grid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ImageryController_image"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/leads": {
         parameters: {
             query?: never;
@@ -1135,6 +1151,7 @@ export interface components {
             appointments: components["schemas"]["Appointment"][];
         };
         ContactView: {
+            survey?: Record<string, never>;
             location?: Record<string, never>;
             exportAllowed?: boolean;
             id: string;
@@ -1150,6 +1167,9 @@ export interface components {
             doNotContact: boolean;
         };
         Pin: {
+            visitOn?: string;
+            potential?: string;
+            result?: string;
             id: string;
             label: string;
             lat: number;
@@ -1165,6 +1185,9 @@ export interface components {
         NewContact: {
             /** @example 0000000001 */
             phone: string;
+            /** @description Current provider, services, potential, result and planned visit date (YYYY-MM-DD, Vietnam). Null clears the survey. */
+            survey?: Record<string, never> | null;
+            surveyConsent?: boolean;
             /** @description Address and/or point with lat and lng. Null removes the saved location. */
             location?: Record<string, never> | null;
             locationConsent?: boolean;
@@ -1180,6 +1203,9 @@ export interface components {
         EditContact: {
             /** @example 0000000001 */
             phone: string;
+            /** @description Current provider, services, potential, result and planned visit date (YYYY-MM-DD, Vietnam). Null clears the survey. */
+            survey?: Record<string, never> | null;
+            surveyConsent?: boolean;
             /** @description Address and/or point with lat and lng. Null removes the saved location. */
             location?: Record<string, never> | null;
             locationConsent?: boolean;
@@ -1942,6 +1968,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContactView"];
+                };
+            };
+        };
+    };
+    ImageryController_image: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                grid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
                 };
             };
         };

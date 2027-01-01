@@ -399,8 +399,39 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
         location: { point: { lat: 91, lng: 0 } },
       })
       .expect(400);
+    const survey = {
+      provider: "VNPT",
+      services: ["INTERNET", "CAMERA"],
+      potential: "YES",
+      result: "FOLLOW_UP",
+      visitOn: "2027-03-08",
+    };
+    await crm("contacts")
+      .send({ ...privateBody, survey })
+      .expect(400);
+    for (const invalid of [
+      { provider: "unknown" },
+      { services: ["TV", "TV"] },
+      { potential: "MAYBE" },
+      { visitOn: "2027-02-29" },
+      { extra: true },
+    ]) {
+      await crm("contacts")
+        .send({
+          ...privateBody,
+          survey: { ...survey, ...invalid },
+          surveyConsent: true,
+        })
+        .expect(400);
+    }
     const { body: created } = await crm("contacts")
-      .send({ ...privateBody, location, locationConsent: true })
+      .send({
+        ...privateBody,
+        location,
+        locationConsent: true,
+        survey,
+        surveyConsent: true,
+      })
       .expect(201);
     assert.equal(created.phone, "•••• 0000");
     assert.equal(created.phoneLookup, null);
@@ -435,6 +466,17 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
       .expect("Cache-Control", "no-store");
     assert.equal(detail.body.phone, e164);
     assert.deepEqual(detail.body.location, location);
+    assert.deepEqual(detail.body.survey, survey);
+    assert.ok(
+      !privateList.text.includes("survey") &&
+        !JSON.stringify(stored.identityBox).includes("VNPT"),
+    );
+    const pins = await crm("contacts/pins", "get").expect(200);
+    const pin = pins.body.find((x: { id: string }) => x.id === created.id);
+    assert.equal(pin.visitOn, survey.visitOn);
+    assert.equal(pin.potential, "YES");
+    assert.equal(pin.provider, undefined);
+    assert.equal(pin.address, undefined);
     assert.ok(
       !privateList.text.includes("77.654321") &&
         !JSON.stringify(stored).includes("77.654321"),
@@ -457,6 +499,7 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
     };
     const updated = await crm(privatePath, "patch").send(edit).expect(200);
     assert.equal(updated.body.name, edit.name);
+    assert.deepEqual((await crm(privatePath, "get")).body.survey, survey);
     const { body: opportunity } = await crm("leads")
       .send({ ...leadInput, contactId: created.id })
       .expect(201);
@@ -487,6 +530,7 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
       0,
     );
     assert.equal((await crm(privatePath, "get")).body.location, undefined);
+    assert.equal((await crm(privatePath, "get")).body.survey, undefined);
     assert.equal((await crm("contacts/pins", "get")).body.length, 0);
     await crm("contacts/export").send({ confirmed: true }).expect(409);
     await crm(privatePath, "delete").send({ baseVersion: 3 }).expect(200);

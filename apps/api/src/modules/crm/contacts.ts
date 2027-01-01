@@ -43,7 +43,12 @@ import {
 import { randomUUID } from "node:crypto";
 import { mobileVN, contactName, erase, cancelFor } from "./privacy.js";
 import { Database } from "../../db.js";
-import { locationSchema, type CustomerLocation } from "./contact-vault.js";
+import {
+  locationSchema,
+  surveySchema,
+  type Survey,
+  type CustomerLocation,
+} from "./contact-vault.js";
 import { buildWorkbook, workbookType } from "./workbook.js";
 import type { Context } from "../security.js";
 import {
@@ -72,6 +77,19 @@ class ConfirmExport {
   @ApiProperty() @Equals(true) confirmed!: boolean;
 }
 class ContactFields extends Lookup {
+  @ApiPropertyOptional({
+    type: Object,
+    nullable: true,
+    description:
+      "Current provider, services, potential, result and planned visit date (YYYY-MM-DD, Vietnam). Null clears the survey.",
+  })
+  @IsOptional()
+  @IsObject()
+  survey?: Survey | null;
+  @ApiPropertyOptional()
+  @ValidateIf((_, v) => v !== undefined)
+  @IsBoolean()
+  surveyConsent?: boolean;
   @ApiPropertyOptional({
     type: Object,
     nullable: true,
@@ -121,12 +139,16 @@ class Search extends Page {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(32) q?: string;
 }
 class Pin {
+  @ApiPropertyOptional() visitOn?: string;
+  @ApiPropertyOptional() potential?: string;
+  @ApiPropertyOptional() result?: string;
   @ApiProperty() id!: string;
   @ApiProperty() label!: string;
   @ApiProperty() lat!: number;
   @ApiProperty() lng!: number;
 }
 export class ContactView {
+  @ApiPropertyOptional({ type: Object }) survey?: Survey;
   @ApiPropertyOptional({ type: Object }) location?: CustomerLocation;
   @ApiPropertyOptional() exportAllowed?: boolean;
   @ApiProperty() id!: string;
@@ -174,14 +196,14 @@ function view(r: Context, row: ContactViewBase, detail = false): ContactView {
   if (!retireAt && !identityBox && !r.crm) return base;
   if (!r.crm || !identityBox || (retireAt && retireAt <= new Date()))
     throw new ForbiddenException();
-  const { name, phone, location, exportAllowed } = r.crm.vault.decrypt(
+  const { name, phone, location, exportAllowed, survey } = r.crm.vault.decrypt(
     { ownerId: r.actor.id, contactId: row.id },
     identityBox,
   );
   return {
     ...base,
     ...(!row.doNotContact && detail
-      ? { location, exportAllowed: exportAllowed === true }
+      ? { location, survey, exportAllowed: exportAllowed === true }
       : {}),
     name,
     phone: detail && !row.doNotContact ? phone : "•••• " + phone.slice(-4),
@@ -221,6 +243,10 @@ function prepare(
       throw new BadRequestException();
     const scope = { ownerId: r.actor.id, contactId: id };
     const prev = existing ? r.crm.vault.decrypt(scope, existing) : undefined;
+    const parsed = surveySchema.safeParse(dto.survey);
+    if (dto.survey != null && (!parsed.success || !dto.surveyConsent))
+      throw new BadRequestException();
+    const survey = dto.survey === undefined ? prev?.survey : parsed.data;
     const result = locationSchema.safeParse(dto.location);
     if (dto.location != null && (!result.success || !dto.locationConsent))
       throw new BadRequestException();
@@ -240,12 +266,20 @@ function prepare(
           phone: mobileVN(dto.phone),
           location,
           locationConsentAt,
+          survey,
+          surveyConsentAt: survey
+            ? dto.survey === undefined
+              ? prev?.surveyConsentAt
+              : new Date().toISOString()
+            : undefined,
           exportAllowed: dto.exportAllowed ?? prev?.exportAllowed ?? false,
         },
       ),
     };
   }
   if (
+    dto.survey !== undefined ||
+    dto.surveyConsent !== undefined ||
     dto.location !== undefined ||
     dto.exportAllowed !== undefined ||
     dto.locationConsent !== undefined ||
@@ -298,11 +332,23 @@ export class ContactsController {
       select: { id: true, fixtureName: true, identityBox: true },
     });
     return rows.flatMap((row) => {
-      const point = access.vault.decrypt(
+      const { location, survey } = access.vault.decrypt(
         { ownerId, contactId: row.id },
         row.identityBox,
-      ).location?.point;
-      return point ? [{ id: row.id, label: row.fixtureName, ...point }] : [];
+      );
+      const point = location?.point;
+      return point
+        ? [
+            {
+              id: row.id,
+              label: row.fixtureName,
+              ...point,
+              visitOn: survey?.visitOn,
+              potential: survey?.potential,
+              result: survey?.result,
+            },
+          ]
+        : [];
     });
   }
   @Post("export")

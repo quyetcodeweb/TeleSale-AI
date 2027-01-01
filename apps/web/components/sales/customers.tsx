@@ -275,7 +275,9 @@ export function Customers({
               <p>
                 {people.length
                   ? "Thử đổi bộ lọc hoặc từ khóa."
-                  : "Tạo hồ sơ, ghi nhận đồng ý rồi thêm cơ hội tư vấn."}
+                  : retention
+                    ? "CRM đã sẵn sàng. Chỉ thêm khách đã đồng ý tư vấn và lưu hồ sơ tại Singapore."
+                    : "Tạo hồ sơ, ghi nhận đồng ý rồi thêm cơ hội tư vấn."}
               </p>
             </section>
           ) : (

@@ -195,9 +195,11 @@ export function Dashboard() {
             <h1>{screen}</h1>
           </div>
           <div className="flex items-center gap-3">
-            <span className="sample">
+            <span className="sample" role="status">
               {!data
-                ? "Đang tải"
+                ? error
+                  ? "Chưa kết nối"
+                  : "Đang tải"
                 : data.privateCrm &&
                     screen !== "Bản đồ" &&
                     screen !== "Marketing" &&
@@ -232,9 +234,9 @@ export function Dashboard() {
           <Field
             sync={sync}
             convert={
-              data?.privateCrm
-                ? undefined
-                : (id) => navigate("Khách hàng", "visit/" + id)
+              data?.privateCrm === false
+                ? (id) => navigate("Khách hàng", "visit/" + id)
+                : undefined
             }
           />
         ) : screen === "Marketing" ? (
@@ -389,7 +391,11 @@ export function Dashboard() {
               </section>
               <section className="box quick">
                 <h2>Thao tác nhanh</h2>
-                <p>Sử dụng dữ liệu mô phỏng</p>
+                <p>
+                  {data.privateCrm
+                    ? "CRM trực tuyến nhận hồ sơ khách đã đồng ý. Bản đồ và kho kiến thức chỉ dùng dữ liệu mẫu."
+                    : "Sử dụng dữ liệu mô phỏng"}
+                </p>
                 {["Thêm khách hàng", "Bản đồ", "Kho kiến thức", "KPI"].map(
                   (text, i) => (
                     <Button
@@ -449,7 +455,13 @@ export function Dashboard() {
             </>
           ) : sheet === "Cài đặt" ? (
             <>
-              <Privacy retention={retention} />
+              {data ? (
+                <Privacy retention={retention} />
+              ) : error ? (
+                <p role="alert">Chưa xác minh được chế độ lưu hồ sơ.</p>
+              ) : (
+                <p role="status">Đang kiểm tra chế độ lưu hồ sơ…</p>
+              )}
               {exit}
             </>
           ) : sheet === "Thêm" ? (

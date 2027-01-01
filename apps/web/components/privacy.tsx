@@ -62,7 +62,7 @@ export function Privacy({
         </p>
         <p>
           {retention === "MANUAL"
-            ? "CRM trực tuyến. Xóa hồ sơ khi hết mục đích tư vấn hoặc khách yêu cầu. Khảo sát chỉ dùng dữ liệu mẫu."
+            ? "Đã bật CRM riêng trực tuyến. Xóa hồ sơ khi hết mục đích tư vấn hoặc khách yêu cầu. Khảo sát chỉ dùng dữ liệu mẫu."
             : retention
               ? "CRM trực tuyến · Hạn lưu " +
                 retention +

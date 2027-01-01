@@ -143,6 +143,58 @@ try {
         await expect(dialog).toHaveCount(0);
       };
       const code = String(Math.floor(100000 + Math.random() * 899999));
+      await expect(page.locator(".sample")).toHaveText("Dữ liệu mẫu");
+      // Isolate the mock from the installed PWA so WebKit routes the API calls.
+      // No private contact is submitted and no server flag is changed.
+      const isolated = await browser.newContext({
+        serviceWorkers: "block",
+        ignoreHTTPSErrors: true,
+        reducedMotion: "reduce",
+      });
+      await isolated.addCookies(await context.cookies(origin));
+      await isolated.route("**/*", (route) =>
+        new URL(route.request().url()).origin === origin
+          ? route.continue()
+          : route.abort(),
+      );
+      const preview = await isolated.newPage();
+      const ready = Promise.withResolvers();
+      await preview.route("**/api/v1/dashboard", async (route) => {
+        await ready.promise;
+        await route.fulfill({
+          json: {
+            privateCrm: true,
+            crmRetentionDays: null,
+            leads: 0,
+            visits: 0,
+            pending: 0,
+            appointments: [],
+          },
+        });
+      });
+      await preview.route(/\/api\/v1\/(contacts|leads)\?/, (route) =>
+        route.fulfill({ json: [] }),
+      );
+      await preview.goto(origin);
+      await preview.getByLabel("Tài khoản").click();
+      await expect(preview.locator("dialog")).toContainText(
+        "Đang kiểm tra chế độ",
+      );
+      ready.resolve();
+      await expect(preview.locator("dialog")).toContainText("Đã bật CRM riêng");
+      await preview.getByLabel("Đóng", { exact: true }).click();
+      await expect(preview.locator(".quick p")).toBeVisible();
+      await expect(preview.locator(".quick p")).toContainText("CRM trực tuyến");
+      await preview.setViewportSize({ width: 375, height: 812 });
+      await preview.locator(".dock").getByText("Khách hàng").click();
+      await expect(preview.locator(".sample")).toHaveText("CRM riêng");
+      await expect(preview.getByText(/CRM đã sẵn sàng/)).toBeVisible();
+      await preview.getByRole("button", { name: "Thêm khách" }).click();
+      await expect(preview.getByLabel("Họ tên")).toBeVisible();
+      await expect(preview.getByLabel("Số di động Việt Nam")).toBeVisible();
+      await expect(preview.getByLabel("Mã khách mẫu")).toHaveCount(0);
+      await isolated.close();
+      console.log(engine.name(), "PASS CRM status, slow load and mobile form");
       await click("Thêm");
       await click("Kho kiến thức");
       await click("Thêm gói");

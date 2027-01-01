@@ -21,6 +21,7 @@ const labels: Record<string, string> = {
   SETTINGS: "Thay đổi cài đặt",
   DISABLE_PUBLISHING: "Khóa đăng bài",
   CONTACT_GRANTED: "Tạo liên hệ có đồng ý",
+  CONTACT_EXPORT: "Xuất danh sách khách",
   CONTACT_ERASE: "Xóa liên hệ",
   CONTACT_EXPIRE: "Đã xóa hồ sơ hết hạn",
   CONSENT_GRANTED: "Đồng ý liên hệ",
@@ -57,16 +58,14 @@ export function Privacy({
         <h3>Nơi lưu dữ liệu</h3>
         <p>
           {data.cloud
-            ? "Máy chủ Render và Supabase Singapore. Khảo sát tự đồng bộ khi có mạng."
+            ? "Máy chủ Render và Supabase Singapore. Thông tin khách chỉ dùng trực tuyến."
             : "Máy chủ nội bộ. Khảo sát đồng bộ với cơ sở dữ liệu trên máy chủ này."}
         </p>
         <p>
           {retention === "MANUAL"
-            ? "Đã bật CRM riêng trực tuyến. Xóa hồ sơ khi hết mục đích tư vấn hoặc khách yêu cầu. Khảo sát chỉ dùng dữ liệu mẫu."
+            ? "Đã bật CRM riêng trực tuyến. Xóa hồ sơ khi hết mục đích tư vấn hoặc khách yêu cầu. Khi rút đồng ý, địa chỉ và ghim sẽ bị xóa."
             : retention
-              ? "CRM trực tuyến · Hạn lưu " +
-                retention +
-                " ngày. Chỉ dùng khảo sát mẫu."
+              ? "CRM trực tuyến · Hạn lưu " + retention + " ngày."
               : "Chưa mở lưu thông tin khách thật."}{" "}
           AI và kết nối mạng xã hội đang tắt.
         </p>

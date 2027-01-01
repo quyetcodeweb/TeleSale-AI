@@ -46,6 +46,13 @@ export const contact = entity.extend({
   fixtureName: z.string(),
   phoneLookup: z.string().nullable(),
   name: z.string().optional(),
+  exportAllowed: z.boolean().optional(),
+  location: z
+    .object({
+      address: z.string().optional(),
+      point: z.object({ lat: z.number(), lng: z.number() }).optional(),
+    })
+    .optional(),
   phone: z.string().optional(),
   retireAt: z.string().optional(),
   contactMethod: z.enum(channelsKeys()),

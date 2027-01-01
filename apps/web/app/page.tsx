@@ -68,7 +68,10 @@ function Session() {
       document.removeEventListener("visibilitychange", visibility);
     };
   }, [client]);
-  if ((offline || session.isError) && survey)
+  const local =
+    typeof window !== "undefined" &&
+    ["127.0.0.1", "localhost"].includes(location.hostname);
+  if (local && (offline || session.isError) && survey)
     return (
       <main className="offline-field">
         <h1>Khảo sát ngoại tuyến</h1>
@@ -87,18 +90,22 @@ function Session() {
           </div>
           <h1>{offline ? "Đang ngoại tuyến" : "Chưa kết nối được"}</h1>
           <p className="login-lead">
-            Khi mất mạng, chỉ ghi được lượt ghé mẫu trên máy đã đăng nhập.
+            {local
+              ? "Khi mất mạng, chỉ ghi được lượt ghé trên máy đã đăng nhập."
+              : "Cần kết nối mạng để mở hồ sơ và bản đồ khách hàng."}
           </p>
-          <Button
-            variant="soft"
-            className="mb-4"
-            onClick={async () => {
-              if (await allowed().catch(() => false)) show(true);
-              else blocked(true);
-            }}
-          >
-            Khảo sát ngoại tuyến
-          </Button>
+          {local && (
+            <Button
+              variant="soft"
+              className="mb-4"
+              onClick={async () => {
+                if (await allowed().catch(() => false)) show(true);
+                else blocked(true);
+              }}
+            >
+              Khảo sát ngoại tuyến
+            </Button>
+          )}
           {locked && <p role="alert">Vui lòng kết nối và đăng nhập lại.</p>}
           <Button className="mb-4" onClick={() => window.location.reload()}>
             Thử lại

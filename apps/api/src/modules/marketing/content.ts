@@ -108,7 +108,7 @@ export class GeminiAdapter implements ContentProvider {
       contents: brief,
       config: {
         systemInstruction:
-          "Viết bài mẫu tiếng Việt. Không thêm giá, ưu đãi, số, đường dẫn hoặc cam kết. Nhắc kiểm tra điều kiện. Trả đúng sourceIds.",
+          "Soạn bản nháp tiếng Việt. Không thêm giá, ưu đãi, số, đường dẫn hoặc cam kết. Nhắc kiểm tra điều kiện. Trả đúng sourceIds.",
         responseMimeType: "application/json",
         responseJsonSchema: z.toJSONSchema(output),
         maxOutputTokens: 500,
@@ -235,7 +235,7 @@ export class Content {
           cta: "Bạn muốn tìm hiểu thêm? Hãy để lại câu hỏi.",
           hashtags: ["#TuVan", "#" + d.goal],
           sourceIds,
-          warnings: ["Bản thử. Kiểm tra nội dung và quyền hình ảnh."],
+          warnings: ["Kiểm tra nội dung và quyền hình ảnh."],
         };
         const { enabled: allowed } = await this.gateway.quota(tx, ownerId);
         const run = await tx.aiRun.create({

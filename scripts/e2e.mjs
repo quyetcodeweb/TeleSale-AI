@@ -34,14 +34,15 @@ try {
   await db.end();
 }
 mkdirSync("test-results", { recursive: true });
-const server = spawn(process.execPath, ["dist/main.js"], {
-  cwd: "apps/api",
-  env: { ...process.env, ...env, APP_ORIGIN: origin },
-  stdio: "inherit",
-  windowsHide: true,
-});
-try {
-  for (const engine of [chromium, webkit]) {
+for (const engine of [chromium, webkit]) {
+  const server = spawn(process.execPath, ["dist/main.js"], {
+    cwd: "apps/api",
+    env: { ...process.env, ...env, APP_ORIGIN: origin },
+    stdio: "inherit",
+    windowsHide: true,
+  });
+  try {
+    const started = Date.now();
     const cert = new X509Certificate(readFileSync(".local/dev.crt"));
     const spki = createHash("sha256")
       .update(cert.publicKey.export({ type: "spki", format: "der" }))
@@ -193,19 +194,123 @@ try {
       await expect(preview.getByLabel("Họ tên")).toBeVisible();
       await expect(preview.getByLabel("Số di động Việt Nam")).toBeVisible();
       await expect(preview.getByLabel("Mã khách mẫu")).toHaveCount(0);
+      await preview.route("https://tile.openstreetmap.org/**", (route) =>
+        route.fulfill({
+          path: "apps/web/public/icon-192.png",
+          contentType: "image/png",
+        }),
+      );
+      const sent = [];
+      preview.on("request", (req) => {
+        if (/-33\.123456|77\.654321/.test(req.url() + (req.postData() ?? "")))
+          sent.push(req.method());
+      });
+      await preview.evaluate(() =>
+        Object.defineProperty(navigator, "geolocation", {
+          configurable: true,
+          value: {
+            getCurrentPosition: (cb) =>
+              cb({
+                coords: {
+                  latitude: -33.123456,
+                  longitude: 77.654321,
+                  accuracy: 12,
+                },
+              }),
+          },
+        }),
+      );
+      await preview.getByText("Chọn vị trí trên bản đồ").click();
+      await preview
+        .getByRole("button", { name: "Vị trí của tôi", exact: true })
+        .click();
+      await expect(preview.getByText(/Vị trí máy · -33.123456/)).toBeVisible();
+      await expect(preview.locator("[name=locate]")).toHaveCount(0);
+      await preview.getByText("Dùng vị trí này làm ghim").click();
+      await expect(preview.locator("[name=locate]")).toHaveAttribute(
+        "required",
+        "",
+      );
+      await expect(preview.locator("[name=export]")).not.toBeChecked();
+      await preview.getByText("Bỏ ghim").click();
+      await expect(preview.locator("[name=locate]")).toHaveCount(0);
+      await preview.getByLabel("Đóng", { exact: true }).click();
+      await preview.route("**/api/v1/contacts/pins", (route) =>
+        route.fulfill({ json: [] }),
+      );
+      await preview.locator(".dock").getByText("Bản đồ").click();
+      await preview.getByText("Mở bản đồ").click();
+      await expect(
+        preview.getByText("© OpenStreetMap contributors"),
+      ).toBeVisible();
+      await preview.waitForTimeout(450);
+      await preview.screenshot({
+        path: "test-results/" + engine.name() + "-crm-map.png",
+      });
+      assert.deepEqual(sent, []);
+      const contactRoute = /\/api\/v1\/contacts\?/;
+      await preview.route(contactRoute, (route) =>
+        route.fulfill({
+          json: [
+            {
+              id: randomUUID(),
+              version: 1,
+              fixtureName: "CRM-qa",
+              name: "Hồ sơ kỹ thuật",
+              phoneLookup: null,
+              phone: "•••• 0000",
+              tag: "HOME",
+              contactMethod: "CALL",
+              doNotContact: false,
+            },
+          ],
+        }),
+      );
+      const { buildWorkbook } =
+        await import("../apps/api/dist/modules/crm/workbook.js");
+      const bytes = await buildWorkbook([
+        {
+          fixtureName: "CRM-qa",
+          name: "Hồ sơ kỹ thuật",
+          phone: "+84300000000",
+          tag: "HOME",
+          contactMethod: "CALL",
+          leads: [],
+        },
+      ]);
+      await preview.route("**/api/v1/contacts/export", (route) => {
+        assert.equal(route.request().postDataJSON().confirmed, true);
+        return route.fulfill({
+          body: bytes,
+          contentType:
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        });
+      });
+      await preview.locator(".dock").getByText("Khách hàng").click();
+      await preview.getByText("Xuất Excel", { exact: true }).click();
+      const downloaded = preview.waitForEvent("download", { timeout: 10000 });
+      await preview.getByText("Xác nhận tải Excel").click();
+      assert.deepEqual(readFileSync(await (await downloaded).path()), bytes);
+      console.log(
+        engine.name(),
+        "PASS GPS separation, map controls and xlsx download",
+      );
       await isolated.close();
       console.log(engine.name(), "PASS CRM status, slow load and mobile form");
       await click("Thêm");
       await click("Kho kiến thức");
       await click("Thêm gói");
-      await dialog.locator("[name=code]").fill(code);
+      await dialog.locator("[name=code]").fill("Dịch vụ QA " + code);
       await save();
       await page
         .locator("section.box")
-        .filter({ hasText: "Gói mẫu " + code })
+        .filter({ hasText: "Dịch vụ QA " + code })
         .getByText("Thêm ưu đãi")
         .click();
       await dialog.locator("[name=price]").fill("10000");
+      await dialog.locator("[name=fee]").fill("0");
+      await dialog.locator("[name=area]").fill("ALL");
+      await dialog.locator("[name=source]").fill("https://fpt.vn/qa-only");
       await dialog.locator("[name=verified]").check();
       await save();
       await click("Khách hàng");
@@ -228,9 +333,9 @@ try {
       await snap("opportunity-phone");
       await click("Đổi giai đoạn");
       await dialog.locator("select").first().selectOption("REGISTERED");
-      await dialog
-        .locator("select[name=offer]")
-        .selectOption({ label: "Gói mẫu " + code + " · 10.000 ₫ · Mọi vùng" });
+      await dialog.locator("select[name=offer]").selectOption({
+        label: "Dịch vụ QA " + code + " · 10.000 ₫ · Mọi vùng",
+      });
       await dialog.locator("[name=verified]").check();
       await save();
       await click("Đổi giai đoạn");
@@ -441,10 +546,15 @@ try {
         engine.name(),
         "PASS version conflict and explicit resolution",
       );
+      // Pace the large offline sync and marketing scenarios across API windows.
+      await wait(Math.max(0, started + 63000 - Date.now()));
       await click("Marketing");
       await click("Kênh");
       await click("Thêm kênh");
-      await dialog.locator("[name=code]").fill(code);
+      await dialog.locator("[name=code]").fill("Kênh " + code);
+      await dialog
+        .locator("[name=url]")
+        .fill("https://www.facebook.com/qa-only");
       await save();
       await expect(
         page.getByText("Kênh " + code, { exact: true }),
@@ -462,9 +572,9 @@ try {
       );
       await save();
       await click("Bài viết");
-      if (await button("Bật thử thủ công").count()) {
+      if (await button("Bật bàn giao thủ công").count()) {
         page.once("dialog", (prompt) => prompt.accept());
-        await click("Bật thử thủ công");
+        await click("Bật bàn giao thủ công");
         await expect(button("Khóa bàn giao")).toBeVisible();
       }
       await click("Soạn bài");
@@ -477,7 +587,7 @@ try {
       await dialog
         .getByLabel("Ảnh công khai")
         .selectOption((await (await imageResponse).json()).id);
-      await click("Viết từ mẫu");
+      await click("Gợi ý nội dung");
       await expect(dialog.locator("textarea")).toHaveValue(/Wi-Fi/);
       await snap("marketing-compose");
       await save();
@@ -493,7 +603,7 @@ try {
       await page.evaluate(() => window.scrollTo(0, 0));
       await snap("marketing");
       await publication.click();
-      await expect(dialog.getByAltText("Ảnh mẫu đính kèm")).toBeVisible();
+      await expect(dialog.getByAltText("Ảnh đính kèm")).toBeVisible();
       await expect(button("Duyệt bản này")).toBeDisabled();
       await dialog.locator("[type=checkbox]").check();
       await click("Duyệt bản này");
@@ -649,11 +759,11 @@ try {
     } finally {
       await browser.close();
     }
-  }
-} finally {
-  if (server.exitCode === null) {
-    const exited = once(server, "exit");
-    server.kill();
-    await exited;
+  } finally {
+    if (server.exitCode === null) {
+      const exited = once(server, "exit");
+      server.kill();
+      await exited;
+    }
   }
 }

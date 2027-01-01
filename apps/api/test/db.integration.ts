@@ -221,7 +221,7 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
     .send({ baseVersion: 1, kind: "CALL", outcome: "ANSWERED" })
     .expect(201);
   const { body: product } = await crm("products")
-    .send({ name: "Gói mẫu T1", serviceType: "INTERNET", active: true })
+    .send({ name: "Dịch vụ QA T1", serviceType: "INTERNET", active: true })
     .expect(201);
   const input = {
     terms: "MONTHLY",
@@ -229,10 +229,30 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
     setupFeeVnd: 0,
     regionScope: "ALL",
     verified: true,
-    sourceUrl: "https://example.invalid/sample/1",
+    sourceUrl: "https://fpt.vn/qa-only",
     validFrom: new Date(Date.now() - 86400000).toISOString(),
     validTo: new Date(Date.now() - 1000).toISOString(),
   };
+  for (const sourceUrl of [
+    "https://example.invalid/sample/1",
+    "https://fpt.vn.external.invalid/qa",
+    "https://fpt.vn/qa?token=private",
+  ]) {
+    await crm("products/" + product.id + "/offers")
+      .send({ ...input, sourceUrl })
+      .expect(400);
+  }
+  const { body: knowledge } = await crm("knowledge")
+    .send({
+      title: "INSTALLATION",
+      approvedExcerpt: "Kiểm tra điều kiện lắp đặt.",
+      classification: "PUBLIC_APPROVED",
+      sourceUrl: input.sourceUrl,
+      verified: true,
+      validUntil: new Date(Date.now() + 86400000).toISOString(),
+    })
+    .expect(201);
+  assert.equal(knowledge.approvedExcerpt, "Kiểm tra điều kiện lắp đặt.");
   const { body: offer } = await crm("products/" + product.id + "/offers")
     .send(input)
     .expect(201);
@@ -345,6 +365,11 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
     consent: true,
   };
   await crm("contacts").send(privateBody).expect(400);
+  // A failed run may leave disposable envelopes encrypted with an expired test key.
+  await admin.contact.updateMany({
+    where: { deletedAt: null, identityBox: { path: ["keyId"], equals: "qa" } },
+    data: { retireAt: new Date(0) },
+  });
   const vault = new ContactVault("qa", randomBytes(32), randomBytes(32));
   const simulated = t.mock.method(app.get(CrmPolicy), "resolve", () => ({
     vault,
@@ -360,8 +385,22 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
     await crm("contacts")
       .send({ ...privateBody, phone: "0000" })
       .expect(400);
+    const location = {
+      address: "=QA",
+      point: { lat: -33.123456, lng: 77.654321 },
+    };
+    await crm("contacts")
+      .send({ ...privateBody, location })
+      .expect(400);
+    await crm("contacts")
+      .send({
+        ...privateBody,
+        locationConsent: true,
+        location: { point: { lat: 91, lng: 0 } },
+      })
+      .expect(400);
     const { body: created } = await crm("contacts")
-      .send(privateBody)
+      .send({ ...privateBody, location, locationConsent: true })
       .expect(201);
     assert.equal(created.phone, "•••• 0000");
     assert.equal(created.phoneLookup, null);
@@ -395,9 +434,22 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
       .expect(200)
       .expect("Cache-Control", "no-store");
     assert.equal(detail.body.phone, e164);
+    assert.deepEqual(detail.body.location, location);
+    assert.ok(
+      !privateList.text.includes("77.654321") &&
+        !JSON.stringify(stored).includes("77.654321"),
+    );
+    await crm("contacts/export").send({ confirmed: true }).expect(409);
+    await crm("contacts/export").send({ confirmed: false }).expect(400);
+    assert.ok(
+      (await crm("contacts/pins", "get").expect(200)).body.some(
+        (p: { id: string }) => p.id === created.id,
+      ),
+    );
     await crm("contacts?q=private", "get").expect(400);
     const edit = {
       name: "Liên hệ đã sửa",
+      exportAllowed: true,
       tag: "HOME",
       phone: e164,
       contactMethod: "CALL",
@@ -415,6 +467,12 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
     await crm("follow-ups")
       .send({ ...task, leadId: opportunity.id })
       .expect(201);
+    assert.deepEqual((await crm(privatePath, "get")).body.location, location);
+    const file = await crm("contacts/export")
+      .send({ confirmed: true })
+      .expect(200)
+      .expect("Cache-Control", "no-store");
+    assert.match(file.headers["content-type"] ?? "", /spreadsheetml/);
     await crm(privatePath + "/consents")
       .send({ baseVersion: 2, action: "WITHDRAWN" })
       .expect(201);
@@ -428,6 +486,9 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
       }),
       0,
     );
+    assert.equal((await crm(privatePath, "get")).body.location, undefined);
+    assert.equal((await crm("contacts/pins", "get")).body.length, 0);
+    await crm("contacts/export").send({ confirmed: true }).expect(409);
     await crm(privatePath, "delete").send({ baseVersion: 3 }).expect(200);
     assert.equal(
       (await admin.contact.findUniqueOrThrow({ where: { id: created.id } }))

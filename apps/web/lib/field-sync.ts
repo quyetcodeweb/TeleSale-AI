@@ -22,7 +22,7 @@ export function useSnapshot() {
   }, []);
   return { state, error };
 }
-export function useFieldSync() {
+export function useFieldSync(allowSync: boolean) {
   const client = useQueryClient();
   const [status, set] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -42,6 +42,7 @@ export function useFieldSync() {
     }
   }, [client]);
   useEffect(() => {
+    if (!allowSync) return;
     let active = true,
       enabled = false,
       tries = 0,
@@ -103,6 +104,6 @@ export function useFieldSync() {
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [run]);
+  }, [run, allowSync]);
   return { status, refresh: () => void run().catch(() => {}) };
 }

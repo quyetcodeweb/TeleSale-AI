@@ -77,7 +77,7 @@ class Handoff extends Version {
 }
 class Confirm extends Handoff {
   @P() @Equals(true) confirmed!: boolean;
-  @O() @IsOptional() @IsString() @Length(1, 100) externalUrl?: string;
+  @O() @IsOptional() @IsString() @Length(1, 360) externalUrl?: string;
 }
 class Control {
   @P() @IsBoolean() enabled!: boolean;
@@ -237,6 +237,8 @@ function destination(d: Destination) {
 }
 async function validate(tx: Tx, ownerId: string, row: Row, now: Date) {
   const v = row.postVersion;
+  validLink(row.account.platform, row.account.profileUrl);
+  if (row.group) validLink(row.account.platform, row.group.groupUrl, "group");
   ensure(
     v.post.version === v.versionNo &&
       row.mode === "MANUAL" &&
@@ -348,7 +350,7 @@ export class Publishing {
         data: {
           ownerId,
           campaignId: d.campaignId,
-          title: "Bài mẫu",
+          title: "Bài viết",
           genre: "SOCIAL",
         },
       });
@@ -622,7 +624,8 @@ export class Publishing {
         );
         if (d instanceof Confirm) {
           ensure(row.state === "NEEDS_MANUAL_ACTION");
-          if (d.externalUrl) validLink(row.account.platform, d.externalUrl);
+          if (d.externalUrl)
+            validLink(row.account.platform, d.externalUrl, "post");
         } else {
           if (
             row.state === "NEEDS_MANUAL_ACTION" &&

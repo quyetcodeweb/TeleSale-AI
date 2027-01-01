@@ -8,7 +8,28 @@ import { z } from "zod";
 
 // No default or environment-based keys. An approved deployment must provision
 // the wrapping and lookup keys separately from the database.
+export const locationSchema = z
+  .strictObject({
+    address: z
+      .string()
+      .trim()
+      .min(1)
+      .max(160)
+      .regex(/^[^\p{Cc}\p{Cf}<>"\\]+$/u)
+      .optional(),
+    point: z
+      .strictObject({
+        lat: z.number().min(-85.051128).max(85.051128),
+        lng: z.number().min(-180).max(180),
+      })
+      .optional(),
+  })
+  .refine((v) => !!v.address || !!v.point);
+export type CustomerLocation = z.infer<typeof locationSchema>;
 const identity = z.strictObject({
+  location: locationSchema.optional(),
+  exportAllowed: z.boolean().optional(),
+  locationConsentAt: z.iso.datetime().optional(),
   name: z
     .string()
     .trim()

@@ -66,7 +66,7 @@ export class ReportsController {
         deletedAt: null,
         ...(q.source ? { sourceType: q.source } : {}),
       };
-    const [field, areas, cohort, installed, done, published] =
+    const [field, areas, cohort, installed, done, published, meetings] =
       await this.db.client.$transaction(
         [
           this.db.client.fieldVisit.findMany({
@@ -74,6 +74,7 @@ export class ReportsController {
               ownerId,
               deletedAt: null,
               visitedAt: span,
+              ...(r.crm ? { id: { in: [] } } : {}),
               household: {
                 deletedAt: null,
                 territory: { deletedAt: null },
@@ -88,7 +89,11 @@ export class ReportsController {
             },
           }),
           this.db.client.territory.findMany({
-            where: { ownerId, deletedAt: null },
+            where: {
+              ownerId,
+              deletedAt: null,
+              ...(r.crm ? { id: { in: [] } } : {}),
+            },
             select: { id: true, name: true },
             orderBy: [{ name: "asc" }, { id: "asc" }],
           }),
@@ -131,6 +136,20 @@ export class ReportsController {
               confirmationSource: "OWNER",
             },
           }),
+          this.db.client.interaction.findMany({
+            where: {
+              ownerId,
+              kind: "MEETING",
+              happenedAt: span,
+              lead: crm,
+              ...(!r.crm ? { id: { in: [] } } : {}),
+            },
+            select: {
+              happenedAt: true,
+              outcome: true,
+              lead: { select: { contactId: true } },
+            },
+          }),
         ],
         { isolationLevel: "RepeatableRead" },
       );
@@ -149,6 +168,11 @@ export class ReportsController {
       days.set(date, row);
       return row;
     }
+    for (const m of meetings) {
+      day(m.happenedAt).visits++;
+      if (m.outcome === "ANSWERED" || m.outcome === "REQUESTED")
+        reached.add(m.lead.contactId);
+    }
     for (const visit of field) {
       day(visit.visitedAt).visits++;
       const id = visit.household.territoryId;
@@ -162,7 +186,7 @@ export class ReportsController {
       to,
       cutoff,
       leads: cohort.length,
-      visits: field.length,
+      visits: field.length + meetings.length,
       reached: reached.size,
       days: [...days.values()].sort((a, b) => b.date.localeCompare(a.date)),
       areas: areas.map((area) => ({

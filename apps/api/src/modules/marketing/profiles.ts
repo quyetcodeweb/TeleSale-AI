@@ -50,14 +50,29 @@ const roots: Record<SocialPlatform, string> = {
   ZALO: "zalo.me",
   ZALO_OA: "oa.zalo.me",
 };
-export function validLink(platform: SocialPlatform, link: string) {
+// Stored for an owner-initiated navigation only. Never fetch channel URLs.
+export function validLink(
+  platform: SocialPlatform,
+  link: string,
+  kind: "profile" | "group" | "post" = "profile",
+) {
+  requireTrue(/^https:\/\/[a-z.]+\/[A-Za-z0-9_@./-]*$/.test(link));
+  requireTrue(URL.canParse(link));
+  const url = new URL(link);
+  const host = roots[platform];
   requireTrue(
-    link === "https://" + roots[platform] + "/" ||
-      new RegExp(
-        "^https://example[.]invalid/(?:sample|group|post)/[A-Za-z0-9]{1,12}$",
-      ).test(link),
+    (url.hostname === host || url.hostname === host.replace(/^www\./, "")) &&
+      url.href === link,
   );
+  const path = url.pathname;
+  if (kind === "group")
+    requireTrue(
+      platform === "FACEBOOK_GROUP" && /^\/groups\/[\w.-]+\/?$/.test(path),
+    );
+  else if (kind === "post") requireTrue(path !== "/" && !path.includes("//"));
+  else requireTrue(/^\/(?:@?[\w.-]+\/?)?$/.test(path));
 }
+const publicName = /^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._&'()+,-]{0,79}$/u;
 export const capabilities = {
   READ_PROFILE: "MANUAL",
   PUBLISH: "MANUAL",
@@ -71,21 +86,21 @@ class Account extends Frequency {
   @P({ enum: SocialPlatform })
   @IsEnum(SocialPlatform)
   platform!: SocialPlatform;
-  @P() @Matches(/^Kênh [A-Z0-9]{1,10}$/u) nickname!: string;
-  @P() @Matches(/^https:\/\/[^\s]{1,90}$/) profileUrl!: string;
+  @P() @Matches(publicName) nickname!: string;
+  @P() @Matches(/^https:\/\/[^\s]{1,240}$/) profileUrl!: string;
   @P() @IsIn(["HOME", "SHOP", "OFFICE"]) audience!: string;
   @P() @IsIn(["FRIENDLY", "FORMAL", "BRIEF"]) tone!: string;
 }
 class Group extends Frequency {
   @P() @IsUUID() accountId!: string;
-  @P() @Matches(/^Nhóm [A-Z0-9]{1,10}$/u) groupName!: string;
+  @P() @Matches(publicName) groupName!: string;
   @P()
-  @Matches(/^https:\/\/example\.invalid\/group\/[A-Za-z0-9]{1,12}$/)
+  @Matches(/^https:\/\/[^\s]{1,240}$/)
   groupUrl!: string;
   @P() @IsIn(["REVIEW", "NO_LINKS", "WEEKDAYS"]) rules!: string;
 }
 class Plan {
-  @P() @Matches(/^Chiến dịch [A-Z0-9]{1,10}$/u) name!: string;
+  @P() @Matches(publicName) name!: string;
   @P() @IsIn(["AWARENESS", "CONSULT", "INTRO"]) objective!: string;
   @P() @IsISO8601({ strict: true }) startAt!: string;
   @P() @IsISO8601({ strict: true }) endAt!: string;
@@ -197,6 +212,7 @@ export class Profiles {
     return this.saveGroup(r, data, id, baseVersion);
   }
   private saveGroup(r: Context, d: Group, id?: string, baseVersion = 0) {
+    validLink("FACEBOOK_GROUP", d.groupUrl, "group");
     return transact(this.db, r, "GROUP_SAVE", async (tx, ownerId) => {
       requireTrue(
         (await account(tx, ownerId, d.accountId)).platform === "FACEBOOK_GROUP",

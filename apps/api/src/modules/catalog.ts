@@ -16,6 +16,8 @@ import {
   IsIn,
   IsBoolean,
   Matches,
+  IsString,
+  Length,
   IsISO8601,
   IsInt,
   Min,
@@ -35,7 +37,9 @@ import {
   requireTrue,
 } from "./crm/core.js";
 class ProductInput {
-  @ApiProperty() @Matches(/^Gói mẫu [A-Z0-9]{1,6}$/u) name!: string;
+  @ApiProperty()
+  @Matches(/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .,+&()/\-]{0,79}$/u)
+  name!: string;
   @ApiProperty({ enum: ServiceKind })
   @IsEnum(ServiceKind)
   serviceType!: ServiceKind;
@@ -47,7 +51,8 @@ class EditProduct extends ProductInput {
 class Verification {
   @ApiProperty() @IsBoolean() verified!: boolean;
   @ApiProperty()
-  @Matches(/^https:\/\/example\.invalid\/sample\/[0-9]{1,6}$/)
+  @Length(12, 360)
+  @Matches(/^https:\/\/(?:www\.)?fpt\.vn\/[\p{L}\p{M}\p{N}_./%-]+$/u)
   sourceUrl!: string;
 }
 class OfferInput extends Verification {
@@ -59,13 +64,16 @@ class OfferInput extends Verification {
   @ApiProperty() @IsInt() @Min(0) @Max(2000000000) setupFeeVnd!: number;
   @ApiProperty() @IsISO8601({ strict: true }) validFrom!: string;
   @ApiProperty() @IsISO8601({ strict: true }) validTo!: string;
-  @ApiProperty() @IsIn(["ALL", "A", "B"]) regionScope!: string;
+  @ApiProperty()
+  @Matches(/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .,-]{0,79}$/u)
+  regionScope!: string;
   @ApiProperty() @IsIn(["MONTHLY", "PREPAID"]) terms!: string;
 }
 class EditOffer extends OfferInput {
   @ApiProperty() @IsInt() @Min(1) baseVersion!: number;
 }
 class KnowledgeInput extends Verification {
+  @ApiProperty() @IsString() @Length(3, 800) approvedExcerpt!: string;
   @ApiProperty() @IsIn(["INSTALLATION", "EQUIPMENT", "SUPPORT"]) title!: string;
   @ApiProperty({ enum: KnowledgeClass })
   @IsEnum(KnowledgeClass)
@@ -75,11 +83,7 @@ class KnowledgeInput extends Verification {
 class EditKnowledge extends KnowledgeInput {
   @ApiProperty() @IsInt() @Min(1) baseVersion!: number;
 }
-const excerpts = {
-  INSTALLATION: "Kiểm tra điều kiện tại điểm lắp trước khi xác nhận lịch.",
-  EQUIPMENT: "Đối chiếu thiết bị trong gói mẫu trước khi tư vấn.",
-  SUPPORT: "Xác nhận kênh liên hệ đã được đồng ý.",
-};
+
 function terms(d: OfferInput) {
   const validFrom = instant(d.validFrom),
     validTo = instant(d.validTo);
@@ -98,12 +102,16 @@ function terms(d: OfferInput) {
 }
 function article(d: KnowledgeInput) {
   const validUntil = instant(d.validUntil);
+  requireTrue(
+    d.approvedExcerpt.trim().length >= 3 &&
+      !/[<>@]|\d{8,}/.test(d.approvedExcerpt),
+  );
   if (d.classification === "PUBLIC_APPROVED")
     requireTrue(d.verified && validUntil > new Date());
   return {
     validUntil,
     title: d.title,
-    approvedExcerpt: excerpts[d.title as keyof typeof excerpts],
+    approvedExcerpt: d.approvedExcerpt.trim(),
     classification: d.classification,
     sourceUrl: d.sourceUrl,
     verifiedAt: d.verified ? new Date() : null,
@@ -127,7 +135,7 @@ export class CatalogController {
   add(@Req() r: Context, @Body() dto: ProductInput) {
     return transact(this.db, r, "PRODUCT_ADD", (tx, ownerId) =>
       tx.product.create({
-        data: { ...dto, ownerId, description: "Sản phẩm mô phỏng" },
+        data: { ...dto, ownerId, description: "" },
       }),
     );
   }
@@ -143,6 +151,11 @@ export class CatalogController {
         dto,
       );
       requireTrue(p.serviceType === dto.serviceType);
+      if (p.name !== dto.name)
+        await tx.offer.updateMany({
+          where: { ownerId, productId: id, deletedAt: null },
+          data: { verifiedAt: null, publicSafe: false, version: bump },
+        });
       return tx.product.update({
         where: { id, ownerId },
         data: { name: dto.name, active: dto.active, version: bump },

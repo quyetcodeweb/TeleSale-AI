@@ -30,6 +30,7 @@ import { Brand, Dialog } from "./common";
 import { Button } from "./ui/button";
 import { ApiFailure, dashboard, feedback, signOut } from "@/lib/api";
 
+import { CustomerAtlas } from "./sales/customer-map";
 import { Customers } from "./sales/customers";
 import { Catalog } from "./sales/catalog";
 import { Report } from "./sales/report";
@@ -55,7 +56,6 @@ const details: Record<string, string> = {
   "Landing / QR": "Trang tư vấn và QR theo chiến dịch sẽ có ở M6.",
 };
 export function Dashboard() {
-  const sync = useFieldSync();
   const client = useQueryClient();
   const [screen, show] = useState("Hôm nay");
   const [start, setStart] = useState("");
@@ -87,6 +87,7 @@ export function Dashboard() {
     queryFn: dashboard,
     refetchInterval: 60000,
   });
+  const sync = useFieldSync(data?.privateCrm === false);
   useEffect(() => {
     if (error instanceof ApiFailure && error.status === 401)
       client.setQueryData(["session"], null);
@@ -139,7 +140,7 @@ export function Dashboard() {
       target: "Khách hàng",
     },
     {
-      name: "Lượt khảo sát",
+      name: data?.privateCrm ? "Lượt gặp" : "Lượt khảo sát",
       amount: data?.visits,
       icon: Footprints,
       target: "Bản đồ",
@@ -200,11 +201,7 @@ export function Dashboard() {
                 ? error
                   ? "Chưa kết nối"
                   : "Đang tải"
-                : data.privateCrm &&
-                    screen !== "Bản đồ" &&
-                    screen !== "Marketing" &&
-                    screen !== "Kho kiến thức" &&
-                    screen !== "Hộp thư"
+                : data.privateCrm
                   ? "CRM riêng"
                   : "Dữ liệu mẫu"}
             </span>
@@ -230,7 +227,11 @@ export function Dashboard() {
             start={start}
             goCatalog={() => navigate("Kho kiến thức")}
           />
-        ) : screen === "Bản đồ" ? (
+        ) : screen === "Bản đồ" && data?.privateCrm ? (
+          <CustomerAtlas
+            open={(id) => navigate("Khách hàng", "contact/" + id)}
+          />
+        ) : screen === "Bản đồ" && data?.privateCrm === false ? (
           <Field
             sync={sync}
             convert={
@@ -246,7 +247,7 @@ export function Dashboard() {
         ) : screen === "Kho kiến thức" ? (
           <Catalog />
         ) : screen === "KPI" ? (
-          <Report />
+          <Report privateCrm={!!data?.privateCrm} />
         ) : error ? (
           <section className="box">
             <p role="alert">{feedback(error)}</p>
@@ -393,7 +394,7 @@ export function Dashboard() {
                 <h2>Thao tác nhanh</h2>
                 <p>
                   {data.privateCrm
-                    ? "CRM trực tuyến nhận hồ sơ khách đã đồng ý. Bản đồ và kho kiến thức chỉ dùng dữ liệu mẫu."
+                    ? "CRM trực tuyến nhận hồ sơ khách đã đồng ý. Kiểm tra nguồn gói cước trước khi tư vấn."
                     : "Sử dụng dữ liệu mô phỏng"}
                 </p>
                 {["Thêm khách hàng", "Bản đồ", "Kho kiến thức", "KPI"].map(

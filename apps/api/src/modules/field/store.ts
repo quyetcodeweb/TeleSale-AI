@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   BadRequestException,
   ConflictException,
   Injectable,
@@ -154,6 +155,8 @@ async function update(tx: Tx, ownerId: string, op: Mutation) {
 export class FieldStore {
   constructor(private db: Database) {}
   async apply(req: Context, deviceId: string, op: Mutation): Promise<Ack> {
+    // Never import operations from the previous, synthetic offline workspace.
+    if (req.crm) throw new ForbiddenException();
     const { operationId, entityId, entityType, action } = op;
     const payloadHash = payload(op);
     try {

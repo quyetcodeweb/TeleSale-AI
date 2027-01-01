@@ -1,5 +1,7 @@
 import {
   Controller,
+  StreamableFile,
+  HttpCode,
   Get,
   Post,
   Patch,
@@ -22,6 +24,8 @@ import {
 } from "@nestjs/swagger";
 import {
   IsInt,
+  IsBoolean,
+  IsObject,
   Min,
   IsEnum,
   IsIn,
@@ -39,6 +43,8 @@ import {
 import { randomUUID } from "node:crypto";
 import { mobileVN, contactName, erase, cancelFor } from "./privacy.js";
 import { Database } from "../../db.js";
+import { locationSchema, type CustomerLocation } from "./contact-vault.js";
+import { buildWorkbook, workbookType } from "./workbook.js";
 import type { Context } from "../security.js";
 import {
   bump,
@@ -62,7 +68,27 @@ class Lookup {
   @MaxLength(24)
   phone!: string;
 }
+class ConfirmExport {
+  @ApiProperty() @Equals(true) confirmed!: boolean;
+}
 class ContactFields extends Lookup {
+  @ApiPropertyOptional({
+    type: Object,
+    nullable: true,
+    description:
+      "Address and/or point with lat and lng. Null removes the saved location.",
+  })
+  @IsOptional()
+  @IsObject()
+  location?: CustomerLocation | null;
+  @ApiPropertyOptional()
+  @ValidateIf((_, v) => v !== undefined)
+  @IsBoolean()
+  locationConsent?: boolean;
+  @ApiPropertyOptional()
+  @ValidateIf((_, v) => v !== undefined)
+  @IsBoolean()
+  exportAllowed?: boolean;
   @ApiPropertyOptional()
   @ValidateIf((_, v) => v !== undefined)
   @IsString()
@@ -94,7 +120,15 @@ class Consent extends Version {
 class Search extends Page {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(32) q?: string;
 }
+class Pin {
+  @ApiProperty() id!: string;
+  @ApiProperty() label!: string;
+  @ApiProperty() lat!: number;
+  @ApiProperty() lng!: number;
+}
 export class ContactView {
+  @ApiPropertyOptional({ type: Object }) location?: CustomerLocation;
+  @ApiPropertyOptional() exportAllowed?: boolean;
   @ApiProperty() id!: string;
   @ApiProperty() version!: number;
   @ApiProperty() fixtureName!: string;
@@ -140,12 +174,15 @@ function view(r: Context, row: ContactViewBase, detail = false): ContactView {
   if (!retireAt && !identityBox && !r.crm) return base;
   if (!r.crm || !identityBox || (retireAt && retireAt <= new Date()))
     throw new ForbiddenException();
-  const { name, phone } = r.crm.vault.decrypt(
+  const { name, phone, location, exportAllowed } = r.crm.vault.decrypt(
     { ownerId: r.actor.id, contactId: row.id },
     identityBox,
   );
   return {
     ...base,
+    ...(!row.doNotContact && detail
+      ? { location, exportAllowed: exportAllowed === true }
+      : {}),
     name,
     phone: detail && !row.doNotContact ? phone : "•••• " + phone.slice(-4),
     ...(retireAt ? { retireAt: retireAt.toISOString() } : {}),
@@ -173,20 +210,45 @@ function numberFilter(r: Context, phone: string) {
       }
     : { phoneLookup: fixtureNumber(phone) };
 }
-function prepare(r: Context, dto: ContactFields, id: string) {
+function prepare(
+  r: Context,
+  dto: ContactFields,
+  id: string,
+  existing?: unknown,
+) {
   if (r.crm) {
     if (!dto.name || dto.fixtureName !== undefined)
       throw new BadRequestException();
+    const scope = { ownerId: r.actor.id, contactId: id };
+    const prev = existing ? r.crm.vault.decrypt(scope, existing) : undefined;
+    const result = locationSchema.safeParse(dto.location);
+    if (dto.location != null && (!result.success || !dto.locationConsent))
+      throw new BadRequestException();
+    const location = dto.location === undefined ? prev?.location : result.data;
+    const locationConsentAt = location
+      ? dto.location === undefined
+        ? prev?.locationConsentAt
+        : new Date().toISOString()
+      : undefined;
     return {
       fixtureName: "CRM-" + id.slice(0, 8),
       phoneLookup: null,
       identityBox: r.crm.vault.encrypt(
         { ownerId: r.actor.id, contactId: id },
-        { name: contactName(dto.name), phone: mobileVN(dto.phone) },
+        {
+          name: contactName(dto.name),
+          phone: mobileVN(dto.phone),
+          location,
+          locationConsentAt,
+          exportAllowed: dto.exportAllowed ?? prev?.exportAllowed ?? false,
+        },
       ),
     };
   }
   if (
+    dto.location !== undefined ||
+    dto.exportAllowed !== undefined ||
+    dto.locationConsent !== undefined ||
     dto.name !== undefined ||
     !dto.fixtureName ||
     !/^Khách mẫu [0-9]{1,6}$/u.test(dto.fixtureName)
@@ -224,6 +286,80 @@ export class ContactsController {
       select: privateSelect,
     });
     return rows.map((row) => view(r, row));
+  }
+  @Get("pins")
+  @ApiOkResponse({ type: [Pin] })
+  async pins(@Req() r: Context) {
+    const access = r.crm;
+    if (!access) throw new ForbiddenException();
+    const ownerId = r.actor.id;
+    const rows = await this.db.client.contact.findMany({
+      where: { ownerId, deletedAt: null, doNotContact: false, ...mode(r) },
+      select: { id: true, fixtureName: true, identityBox: true },
+    });
+    return rows.flatMap((row) => {
+      const point = access.vault.decrypt(
+        { ownerId, contactId: row.id },
+        row.identityBox,
+      ).location?.point;
+      return point ? [{ id: row.id, label: row.fixtureName, ...point }] : [];
+    });
+  }
+  @Post("export")
+  @HttpCode(200)
+  @ApiOkResponse({
+    content: {
+      [workbookType]: { schema: { type: "string", format: "binary" } },
+    },
+  })
+  async export(@Req() r: Context, @Body() _confirmation: ConfirmExport) {
+    const access = r.crm;
+    if (!access || !_confirmation.confirmed) throw new ForbiddenException();
+    const buffer = await transact(
+      this.db,
+      r,
+      "CONTACT_EXPORT",
+      async (tx, ownerId) => {
+        const rows = await tx.contact.findMany({
+          where: { ownerId, deletedAt: null, doNotContact: false, ...mode(r) },
+          orderBy: { createdAt: "asc" },
+          select: {
+            id: true,
+            fixtureName: true,
+            identityBox: true,
+            tag: true,
+            contactMethod: true,
+            leads: {
+              where: { deletedAt: null, ownerId },
+              orderBy: { createdAt: "desc" },
+              select: {
+                serviceInterest: true,
+                stage: true,
+                sourceType: true,
+                followUps: {
+                  where: { ownerId, deletedAt: null, status: "OPEN" },
+                  orderBy: { dueAt: "asc" },
+                  select: { dueAt: true },
+                },
+              },
+            },
+          },
+        });
+        const records = rows.flatMap(({ identityBox, ...row }) => {
+          const person = access.vault.decrypt(
+            { ownerId, contactId: row.id },
+            identityBox,
+          );
+          return person.exportAllowed ? [{ ...row, ...person }] : [];
+        });
+        if (!records.length) throw new ConflictException();
+        return buildWorkbook(records);
+      },
+    );
+    return new StreamableFile(buffer, {
+      type: workbookType,
+      disposition: 'attachment; filename="khach-hang.xlsx"',
+    });
   }
   @Get(":id")
   @ApiOkResponse({ type: ContactView })
@@ -299,7 +435,7 @@ export class ContactsController {
   ) {
     return transact(this.db, r, "CONTACT_EDIT", async (tx, ownerId) => {
       const row = check(await usable(tx, ownerId, id), dto);
-      const fields = prepare(r, dto, id);
+      const fields = prepare(r, dto, id, row.identityBox);
       if (
         dto.contactMethod !== row.contactMethod ||
         !!r.crm !== !!row.identityBox
@@ -371,11 +507,17 @@ export class ContactsController {
           },
         });
         if (block) await cancelFor(tx, ownerId, id);
+        let identityBox;
+        if (block && r.crm) {
+          const scope = { ownerId, contactId: id };
+          const { name, phone } = r.crm.vault.decrypt(scope, row.identityBox);
+          identityBox = r.crm.vault.encrypt(scope, { name, phone });
+        }
         return view(
           r,
           await tx.contact.update({
             where: { id, ownerId },
-            data: { doNotContact: block, version: bump },
+            data: { doNotContact: block, version: bump, identityBox },
             select: privateSelect,
           }),
         );

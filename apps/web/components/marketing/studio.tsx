@@ -37,9 +37,7 @@ export function Marketing() {
   const due = data.posts.filter((p) => p.state === "PENDING_APPROVAL").length;
   const first = !data.accounts.length;
   function remove(path: string, id: string, version: number) {
-    if (
-      window.confirm("Xóa mục mẫu này? Các bài liên quan sẽ cần kiểm tra lại.")
-    )
+    if (window.confirm("Xóa mục này? Các bài liên quan sẽ cần kiểm tra lại."))
       save.mutate(() =>
         write(path + "/" + id, { baseVersion: version }, "DELETE"),
       );
@@ -48,7 +46,7 @@ export function Marketing() {
     <div className="sales studio reveal">
       <section className="studio-banner">
         <div className="studio-badge">
-          <Feather size={16} /> Nội dung mẫu
+          <Feather size={16} /> Soạn bài
         </div>
         <h2>
           {first
@@ -122,7 +120,7 @@ export function Marketing() {
                 </b>
                 <p>
                   {first
-                    ? "Thêm kênh thủ công để tạo bài mẫu."
+                    ? "Thêm kênh thủ công để tạo bài viết."
                     : "Bài đã lưu sẽ xuất hiện theo trạng thái đã chọn."}
                 </p>
               </div>
@@ -255,7 +253,7 @@ export function Marketing() {
         {tab === "Ảnh" && (
           <>
             <div className="sales-bar">
-              <h2>Ảnh mẫu</h2>
+              <h2>Thư viện ảnh</h2>
               <Button variant="soft" onClick={() => show({ type: "image" })}>
                 <ImagePlus size={17} />
                 Thêm ảnh
@@ -282,7 +280,7 @@ export function Marketing() {
                     <small>
                       {i.classification === "PRIVATE"
                         ? "Riêng tư"
-                        : "Dùng cho bài mẫu"}{" "}
+                        : "Dùng cho bài viết"}{" "}
                       · {Math.ceil(i.bytes / 1024)} KB
                     </small>
                   </span>
@@ -318,7 +316,7 @@ export function Marketing() {
               window.confirm(
                 data.enabled
                   ? "Khóa bàn giao và thu hồi các phê duyệt đang chờ?"
-                  : "Bật bàn giao thử bằng dữ liệu mẫu? Ứng dụng không tự đăng bài.",
+                  : "Cho phép nhận bài đã duyệt để đăng thủ công? Ứng dụng không tự đăng bài.",
               )
             )
               save.mutate(() =>
@@ -326,7 +324,7 @@ export function Marketing() {
               );
           }}
         >
-          {data.enabled ? "Khóa bàn giao" : "Bật thử thủ công"}
+          {data.enabled ? "Khóa bàn giao" : "Bật bàn giao thủ công"}
         </Button>
       </section>
       {save.error && <p role="alert">{feedback(save.error)}</p>}

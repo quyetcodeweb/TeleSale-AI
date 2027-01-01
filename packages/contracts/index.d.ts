@@ -196,6 +196,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/contacts/pins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ContactsController_pins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contacts/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ContactsController_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/contacts/{id}": {
         parameters: {
             query?: never;
@@ -1075,7 +1107,7 @@ export interface components {
         AuditRow: {
             id: string;
             /** @enum {string} */
-            action: "LOGIN" | "LOGOUT" | "REVOKE_ALL" | "REVOKE_OTHERS" | "SETTINGS" | "DISABLE_PUBLISHING" | "CONSENT_GRANTED" | "CONSENT_WITHDRAWN" | "CONTACT_GRANTED" | "CONTACT_ERASE" | "CONTACT_EXPIRE" | "PUBLICATION_APPROVE" | "PUBLICATION_REVOKE" | "PUBLICATION_CONFIRM";
+            action: "LOGIN" | "LOGOUT" | "REVOKE_ALL" | "REVOKE_OTHERS" | "SETTINGS" | "DISABLE_PUBLISHING" | "CONSENT_GRANTED" | "CONSENT_WITHDRAWN" | "CONTACT_GRANTED" | "CONTACT_EXPORT" | "CONTACT_ERASE" | "CONTACT_EXPIRE" | "PUBLICATION_APPROVE" | "PUBLICATION_REVOKE" | "PUBLICATION_CONFIRM";
             /** Format: date-time */
             occurredAt: string;
         };
@@ -1103,6 +1135,8 @@ export interface components {
             appointments: components["schemas"]["Appointment"][];
         };
         ContactView: {
+            location?: Record<string, never>;
+            exportAllowed?: boolean;
             id: string;
             version: number;
             fixtureName: string;
@@ -1115,6 +1149,15 @@ export interface components {
             tag: string;
             doNotContact: boolean;
         };
+        Pin: {
+            id: string;
+            label: string;
+            lat: number;
+            lng: number;
+        };
+        ConfirmExport: {
+            confirmed: boolean;
+        };
         Lookup: {
             /** @example 0000000001 */
             phone: string;
@@ -1122,6 +1165,10 @@ export interface components {
         NewContact: {
             /** @example 0000000001 */
             phone: string;
+            /** @description Address and/or point with lat and lng. Null removes the saved location. */
+            location?: Record<string, never> | null;
+            locationConsent?: boolean;
+            exportAllowed?: boolean;
             name?: string;
             fixtureName?: string;
             /** @enum {string} */
@@ -1133,6 +1180,10 @@ export interface components {
         EditContact: {
             /** @example 0000000001 */
             phone: string;
+            /** @description Address and/or point with lat and lng. Null removes the saved location. */
+            location?: Record<string, never> | null;
+            locationConsent?: boolean;
+            exportAllowed?: boolean;
             name?: string;
             fixtureName?: string;
             /** @enum {string} */
@@ -1233,6 +1284,7 @@ export interface components {
         KnowledgeInput: {
             verified: boolean;
             sourceUrl: string;
+            approvedExcerpt: string;
             title: string;
             /** @enum {string} */
             classification: "INTERNAL" | "PUBLIC_APPROVED";
@@ -1241,6 +1293,7 @@ export interface components {
         EditKnowledge: {
             verified: boolean;
             sourceUrl: string;
+            approvedExcerpt: string;
             title: string;
             /** @enum {string} */
             classification: "INTERNAL" | "PUBLIC_APPROVED";
@@ -1708,6 +1761,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContactView"];
+                };
+            };
+        };
+    };
+    ContactsController_pins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pin"][];
+                };
+            };
+        };
+    };
+    ContactsController_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmExport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
         };

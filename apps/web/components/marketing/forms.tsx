@@ -5,7 +5,6 @@ import { Form, Choice, Tick, iso } from "../sales/forms";
 import { feedback, write } from "@/lib/api";
 import { localTime, useCatalog, valid, money, services } from "@/lib/sales";
 import {
-  links,
   platforms,
   tones,
   audiences,
@@ -29,15 +28,8 @@ type Props = { sheet: Sheet; data: Studio; close: () => void };
 function Name({ start, label }: { start?: string; label: string }) {
   return (
     <label>
-      Mã {label} mẫu
-      <input
-        name="code"
-        placeholder="A1"
-        defaultValue={start?.split(" ").at(-1)}
-        required
-        maxLength={10}
-        pattern="[A-Za-z0-9]+"
-      />
+      Tên {label}
+      <input name="code" defaultValue={start} required maxLength={80} />
     </label>
   );
 }
@@ -82,8 +74,8 @@ export function StudioSheet({ sheet, data, close }: Props) {
             {
               baseVersion: a?.version,
               platform,
-              nickname: "Kênh " + f("code").toUpperCase(),
-              profileUrl: "https://" + links[platform] + "/",
+              nickname: f("code").trim(),
+              profileUrl: f("url").trim(),
               postingLimit: Number(f("limit")),
               audience: f("audience"),
               tone: f("tone"),
@@ -93,10 +85,24 @@ export function StudioSheet({ sheet, data, close }: Props) {
         }}
       >
         <p>
-          Hồ sơ thủ công. Chỉ mở trang chủ kênh khi anh chủ động bấm. Không đăng
-          nhập mạng xã hội.
+          Hồ sơ thủ công. Chỉ lưu liên kết công khai. Không nhập mật khẩu,
+          cookie hoặc thông tin khách.
         </p>
         <Name start={a?.nickname} label="kênh" />
+        <label>
+          Liên kết hồ sơ hoặc trang kênh
+          <input
+            required
+            type="url"
+            name="url"
+            maxLength={240}
+            defaultValue={a?.profileUrl}
+            placeholder="https://…"
+          />
+        </label>
+        <small>
+          Dùng URL HTTPS của nền tảng, bỏ tham số theo dõi sau dấu hỏi.
+        </small>
         {a ? (
           <b>{platforms[a.platform]}</b>
         ) : (
@@ -125,9 +131,8 @@ export function StudioSheet({ sheet, data, close }: Props) {
             {
               baseVersion: g?.version,
               accountId: f("account"),
-              groupName: "Nhóm " + f("code").toUpperCase(),
-              groupUrl:
-                "https://example.invalid/group/" + f("code").toUpperCase(),
+              groupName: f("code").trim(),
+              groupUrl: f("url").trim(),
               postingLimit: Number(f("limit")),
               rules: f("rules"),
             },
@@ -136,6 +141,17 @@ export function StudioSheet({ sheet, data, close }: Props) {
         }
       >
         <Name label="nhóm" start={g?.groupName} />
+        <label>
+          Liên kết nhóm Facebook
+          <input
+            name="url"
+            type="url"
+            required
+            maxLength={240}
+            defaultValue={g?.groupUrl}
+            placeholder="https://www.facebook.com/groups/…"
+          />
+        </label>
         <Choice
           name="account"
           title="Kênh nhóm"
@@ -162,7 +178,7 @@ export function StudioSheet({ sheet, data, close }: Props) {
             "/campaigns" + (c ? "/" + c.id : ""),
             {
               baseVersion: c?.version,
-              name: "Chiến dịch " + f("code").toUpperCase(),
+              name: f("code").trim(),
               objective: f("objective"),
               startAt: iso(f("from")),
               endAt: iso(f("to")),
@@ -204,7 +220,7 @@ export function StudioSheet({ sheet, data, close }: Props) {
   if (sheet.type === "image")
     return (
       <Form
-        title="Thêm ảnh mẫu"
+        title="Thêm ảnh"
         close={close}
         save={(f) => upload(file!, f("tag"), !!f("public"))}
       >
@@ -223,13 +239,13 @@ export function StudioSheet({ sheet, data, close }: Props) {
         <Choice title="Nhãn" name="tag" items={services} />
         <Tick
           name="rights"
-          title="Tôi có quyền dùng ảnh mẫu này, không có người, địa chỉ hay dữ liệu riêng."
+          title="Tôi có quyền dùng ảnh này, không có người, địa chỉ hay dữ liệu riêng."
           required
         />
         <Tick name="public" title="Cho phép dùng trong nội dung công khai" />
         <p>
           Ảnh được chuyển sang WebP và bỏ siêu dữ liệu trước khi lưu riêng. Thư
-          viện thử tối đa 10 MB.
+          viện tối đa 10 MB.
         </p>
       </Form>
     );
@@ -430,13 +446,13 @@ function Compose({
             onClick={() => void generate()}
           >
             <Sparkles size={18} />
-            {waiting ? "Đang soạn…" : "Viết từ mẫu"}
+            {waiting ? "Đang soạn…" : "Gợi ý nội dung"}
           </Button>
           <small role="status">
-            {notice || "Chỉ dùng mẫu có sẵn. Gemini đang tắt."}
+            {notice || "Gợi ý soạn tại máy chủ. Gemini đang tắt."}
           </small>
           <label>
-            Nội dung mẫu
+            Nội dung bài viết
             <textarea
               required
               minLength={8}

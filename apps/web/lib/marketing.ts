@@ -30,7 +30,7 @@ export const topics = { WIFI: "Wi-Fi", CAMERA: "Camera", TV: "Truyền hình" };
 export const notes: Record<string, string> = {
   ADVICE: "Cần tư vấn thêm",
   AVAILABILITY: "Hỏi điều kiện lắp",
-  OFFER: "Hỏi về gói mẫu",
+  OFFER: "Hỏi về gói cước",
 };
 export const states: Record<string, string> = {
   DRAFT: "Bản nháp",
@@ -41,15 +41,6 @@ export const states: Record<string, string> = {
   PUBLISHED: "Đã xác nhận",
   CANCELLED: "Đã hủy",
   UNKNOWN: "Cần đối soát",
-};
-export const links: Record<string, string> = {
-  FACEBOOK: "www.facebook.com",
-  FACEBOOK_PAGE: "www.facebook.com",
-  FACEBOOK_GROUP: "www.facebook.com",
-  INSTAGRAM: "www.instagram.com",
-  TIKTOK: "www.tiktok.com",
-  ZALO: "zalo.me",
-  ZALO_OA: "oa.zalo.me",
 };
 const s = z.string(),
   n = z.number(),

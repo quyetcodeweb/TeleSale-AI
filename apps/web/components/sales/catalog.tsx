@@ -22,7 +22,6 @@ type Edit = {
   offer?: Offer;
   article?: Article;
 };
-const sample = "https://example.invalid/sample/";
 export function Catalog() {
   const { data, error } = useCatalog();
   const [edit, set] = useState<Edit>();
@@ -34,7 +33,7 @@ export function Catalog() {
   return (
     <div className="sales reveal">
       <div className="sales-bar">
-        <p>Giá và nguồn mô phỏng · Không dùng để báo giá thật</p>
+        <p>Chỉ dùng thông tin công khai đã đối chiếu với nguồn FPT Telecom.</p>
         <Button onClick={() => set({ kind: "product" })}>
           <Plus size={17} />
           Thêm gói
@@ -44,7 +43,7 @@ export function Catalog() {
         <section className="box quiet">
           <Package size={32} />
           <h2>Chưa có gói dịch vụ</h2>
-          <p>Thêm gói mẫu, sau đó tạo ưu đãi còn hạn để thử chốt đăng ký.</p>
+          <p>Thêm gói, sau đó nhập giá và xác minh thời hạn áp dụng.</p>
         </section>
       )}
       {data.products.map((product) => (
@@ -132,14 +131,14 @@ export function Catalog() {
       </section>
       {edit?.kind === "product" && (
         <Form
-          title={p ? "Sửa gói" : "Thêm gói mẫu"}
+          title={p ? "Sửa gói" : "Thêm gói dịch vụ"}
           close={close}
           save={(f) =>
             write(
               p ? "/products/" + p.id : "/products",
               {
                 baseVersion: p?.version,
-                name: "Gói mẫu " + f("code"),
+                name: f("code").trim(),
                 serviceType: p?.serviceType ?? f("kind"),
                 active: !!f("active"),
               },
@@ -148,16 +147,12 @@ export function Catalog() {
           }
         >
           <label>
-            Mã gói (chữ in hoa hoặc số)
-            <input
-              name="code"
-              required
-              pattern="[A-Z0-9]{1,6}"
-              maxLength={6}
-              defaultValue={p?.name.split(" ").at(-1)}
-              placeholder="A1"
-            />
+            Tên gói dịch vụ
+            <input name="code" required maxLength={80} defaultValue={p?.name} />
           </label>
+          {p && (
+            <p>Đổi tên gói sẽ yêu cầu xác minh lại các ưu đãi liên quan.</p>
+          )}
           {!p && <Choice title="Dịch vụ" name="kind" items={services} />}
           <Tick
             name="active"
@@ -183,14 +178,14 @@ export function Catalog() {
                 validFrom: iso(f("from")),
                 validTo: iso(f("to")),
                 verified: !!f("verified"),
-                sourceUrl: sample + f("source"),
+                sourceUrl: f("source").trim(),
               },
               o ? "PATCH" : "POST",
             )
           }
         >
           <label>
-            Giá mẫu (VND)
+            Giá gói (VND)
             <input
               name="price"
               required
@@ -208,7 +203,7 @@ export function Catalog() {
               type="number"
               min="0"
               max="2000000000"
-              defaultValue={o?.setupFeeVnd ?? 0}
+              defaultValue={o?.setupFeeVnd}
             />
           </label>
           <Choice
@@ -217,14 +212,18 @@ export function Catalog() {
             items={{ MONTHLY: "Theo tháng", PREPAID: "Trả trước" }}
             value={o?.terms}
           />
-          <Choice
-            name="area"
-            title="Khu vực"
-            items={{ ALL: "Mọi vùng", A: "Vùng A", B: "Vùng B" }}
-            value={o?.regionScope}
-          />
           <label>
-            Bắt đầu
+            Khu vực áp dụng
+            <input
+              name="area"
+              required
+              maxLength={80}
+              placeholder="Ghi ALL nếu áp dụng mọi vùng"
+              defaultValue={o?.regionScope}
+            />
+          </label>
+          <label>
+            Bắt đầu (giờ Việt Nam)
             <input
               type="datetime-local"
               name="from"
@@ -234,7 +233,7 @@ export function Catalog() {
           </label>
           <Tick
             name="publicSafe"
-            title="Cho phép dùng ưu đãi mẫu đã xác minh trong bài viết"
+            title="Cho phép dùng ưu đãi đã xác minh trong bài viết"
             checked={!!o?.publicSafe}
           />
           <Verify item={o} until={o?.validTo} />
@@ -250,17 +249,18 @@ export function Catalog() {
               {
                 baseVersion: a?.version,
                 title: f("topic"),
+                approvedExcerpt: f("excerpt").trim(),
                 validUntil: iso(f("to")),
                 classification: f("class"),
                 verified: !!f("verified"),
-                sourceUrl: sample + f("source"),
+                sourceUrl: f("source").trim(),
               },
               a ? "PATCH" : "POST",
             )
           }
         >
           <Choice
-            title="Chủ đề mẫu"
+            title="Chủ đề"
             name="topic"
             items={articles}
             value={a?.title}
@@ -271,6 +271,21 @@ export function Catalog() {
             value={a?.classification}
             items={{ INTERNAL: "Nội bộ", PUBLIC_APPROVED: "Duyệt công khai" }}
           />
+          <label>
+            Nội dung đã đối chiếu
+            <textarea
+              required
+              name="excerpt"
+              rows={4}
+              minLength={3}
+              maxLength={800}
+              defaultValue={a?.approvedExcerpt}
+            />
+          </label>
+          <p>
+            Chỉ nhập nội dung công khai, không ghi thông tin khách hoặc tài liệu
+            mật.
+          </p>
           <Verify item={a} until={a?.validUntil} />
         </Form>
       )}
@@ -281,7 +296,7 @@ function Verify({ item, until }: { item?: Article | Offer; until?: string }) {
   return (
     <>
       <label>
-        Kết thúc
+        Kết thúc (giờ Việt Nam)
         <input
           type="datetime-local"
           name="to"
@@ -292,18 +307,20 @@ function Verify({ item, until }: { item?: Article | Offer; until?: string }) {
         />
       </label>
       <label>
-        Mã nguồn mẫu
+        Nguồn công khai trên fpt.vn
         <input
           name="source"
+          type="url"
           required
-          pattern="[0-9]{1,6}"
-          defaultValue={item?.sourceUrl.split("/").at(-1) ?? "01"}
+          maxLength={360}
+          placeholder="https://fpt.vn/…"
+          defaultValue={item?.sourceUrl}
         />
       </label>
       <Tick
         name="verified"
-        title="Đã xác minh nguồn mẫu"
-        checked={!!item?.verifiedAt}
+        title="Tôi đã đối chiếu nguồn, nội dung và thời hạn áp dụng"
+        checked={false}
       />
     </>
   );

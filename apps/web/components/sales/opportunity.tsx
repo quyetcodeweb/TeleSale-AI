@@ -312,7 +312,7 @@ export function Opportunity({
             <Tick
               name="verified"
               required
-              title="Tôi xác nhận kết quả mô phỏng này."
+              title="Tôi đã đối chiếu và xác nhận kết quả thực tế."
             />
           )}
           {correction && (

@@ -33,9 +33,22 @@ class DashboardController {
     const ownerId = r.actor.id,
       { start, end } = period(q);
     const [visits, leads, tasks, pending] = await this.db.client.$transaction([
-      this.db.client.fieldVisit.count({
-        where: { ownerId, deletedAt: null, visitedAt: { gte: start, lt: end } },
-      }),
+      r.crm
+        ? this.db.client.interaction.count({
+            where: {
+              ownerId,
+              kind: "MEETING",
+              happenedAt: { gte: start, lt: end },
+              lead: { deletedAt: null },
+            },
+          })
+        : this.db.client.fieldVisit.count({
+            where: {
+              ownerId,
+              deletedAt: null,
+              visitedAt: { gte: start, lt: end },
+            },
+          }),
       this.db.client.lead.count({
         where: { ownerId, createdAt: { gte: start, lt: end }, deletedAt: null },
       }),

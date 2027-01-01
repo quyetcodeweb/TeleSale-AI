@@ -14,7 +14,7 @@ export class ApiFailure extends Error {
     super(message);
   }
 }
-export async function call(path: string, options: RequestInit = {}) {
+async function request(path: string, options: RequestInit = {}) {
   const response = await fetch("/api/v1" + path, {
     credentials: "same-origin",
     cache: "no-store",
@@ -29,6 +29,29 @@ export async function call(path: string, options: RequestInit = {}) {
       Math.max(1, Number(response.headers.get("Retry-After")) || 60),
     );
   }
+  return response;
+}
+export async function downloadContacts() {
+  const { csrfToken } = challenge.parse(await call("/auth/csrf"));
+  const response = await request("/contacts/export", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-csrf-token": csrfToken },
+    body: JSON.stringify({ confirmed: true }),
+    signal: AbortSignal.timeout(45000),
+  });
+  if (!response.headers.get("content-type")?.includes("spreadsheetml.sheet"))
+    throw Error();
+  const blob = await response.blob();
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "khach-hang.xlsx";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+export async function call(path: string, options: RequestInit = {}) {
+  const response = await request(path, options);
   return response.status === 204 ? null : response.json();
 }
 export async function dashboard(): Promise<components["schemas"]["Demo"]> {

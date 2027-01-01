@@ -76,8 +76,8 @@ export function Review({
         (fact.terms === "MONTHLY" ? "Theo tháng" : "Trả trước") +
         " · Phí lắp " +
         money(fact.fee!) +
-        " · Vùng " +
-        fact.scope +
+        " · " +
+        (fact.scope === "ALL" ? "Mọi vùng" : fact.scope) +
         " · Đến " +
         stamp(fact.validTo!)
       : "");
@@ -109,6 +109,9 @@ export function Review({
           <b>
             {row.account.nickname} · {platforms[row.account.platform]}
           </b>
+          <p className="break-all">
+            {row.group?.groupUrl ?? row.account.profileUrl}
+          </p>
           {row.group && (
             <p>
               {row.group.groupName} ·{" "}
@@ -122,13 +125,13 @@ export function Review({
           <p>{row.plannedAt ? stamp(row.plannedAt) : "Không đặt lịch"}</p>
         </div>
         <article className="preview">{full}</article>
-        {fact.source && <small>Nguồn mẫu · {fact.source}</small>}
+        {fact.source && <small>Nguồn · {fact.source}</small>}
         {media.id && (
           <>
             {preview.data && !broken && (
               <Image
                 src={preview.data}
-                alt="Ảnh mẫu đính kèm"
+                alt="Ảnh đính kèm"
                 unoptimized
                 width={256}
                 height={160}
@@ -142,7 +145,7 @@ export function Review({
               </p>
             )}
             <small>
-              Ảnh mẫu {media.tag} · {media.sha256?.slice(0, 8)}
+              Ảnh {media.tag} · {media.sha256?.slice(0, 8)}
             </small>
             <Button
               variant="soft"
@@ -168,7 +171,7 @@ export function Review({
         )}
         {active && !enabled && state !== "DRAFT" && (
           <p role="alert">
-            Bàn giao đang khóa. Bật thử thủ công trên màn hình Marketing để
+            Bàn giao đang khóa. Bật bàn giao thủ công trên màn hình Marketing để
             duyệt.
           </p>
         )}
@@ -238,7 +241,9 @@ export function Review({
                   onClick={() => {
                     void verify()
                       .then(() =>
-                        window.location.assign(row.account.profileUrl),
+                        window.location.assign(
+                          row.group?.groupUrl ?? row.account.profileUrl,
+                        ),
                       )
                       .catch(() => tell("Bản duyệt không còn hợp lệ."));
                   }}
@@ -248,15 +253,17 @@ export function Review({
                 </Button>
               </div>
               <p>
-                Không đăng hoặc gửi bài mẫu lên mạng. Chỉ xác nhận mô phỏng.
+                Tự đăng đúng nội dung đã duyệt trên kênh đã chọn rồi trở lại để
+                xác nhận.
               </p>
               <label>
-                Mã bài mẫu · tùy chọn
+                Liên kết bài đăng · tùy chọn
                 <input
                   value={link}
                   onChange={(e) => save(e.target.value)}
-                  maxLength={12}
-                  placeholder="A1"
+                  type="url"
+                  maxLength={360}
+                  placeholder="https://…"
                 />
               </label>
               <label className="tick">
@@ -265,7 +272,7 @@ export function Review({
                   checked={confirmed}
                   onChange={(e) => set(e.target.checked)}
                 />
-                Tôi xác nhận đã hoàn tất bước đăng mô phỏng.
+                Tôi đã đăng bài này trên đúng kênh đã duyệt.
               </label>
               <Button
                 disabled={!confirmed}
@@ -273,9 +280,7 @@ export function Review({
                   step("confirm-manual", {
                     confirmed: true,
                     operationId: crypto.randomUUID(),
-                    externalUrl: link
-                      ? "https://example.invalid/post/" + link
-                      : undefined,
+                    externalUrl: link.trim() || undefined,
                   })
                 }
               >
@@ -306,7 +311,7 @@ export function Review({
               <Button
                 variant="ghost"
                 onClick={() => {
-                  if (window.confirm("Hủy bài mẫu này?")) step("cancel");
+                  if (window.confirm("Hủy bài này?")) step("cancel");
                 }}
               >
                 Hủy bài
@@ -315,7 +320,7 @@ export function Review({
           )}
         </fieldset>
         {row.confirmedAt && (
-          <p>Chủ tài khoản xác nhận mô phỏng lúc {stamp(row.confirmedAt)}.</p>
+          <p>Chủ tài khoản xác nhận đã đăng lúc {stamp(row.confirmedAt)}.</p>
         )}
         {message && <p role="status">{message}</p>}
         {mutation.error && (

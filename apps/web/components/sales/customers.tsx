@@ -21,6 +21,9 @@ import {
   useCustomers,
   type Contact,
 } from "@/lib/sales";
+import { CustomerMap, type Position } from "./customer-map";
+import { ApiFailure, downloadContacts, feedback } from "@/lib/api";
+import { Dialog } from "../common";
 import { call, write } from "@/lib/api";
 import { Choice, Tick, Form, Waiting } from "./forms";
 import { Opportunity } from "./opportunity";
@@ -35,6 +38,11 @@ function ContactForm({
   close: () => void;
   pick: (id: string) => void;
 }) {
+  const [address, setAddress] = useState(person?.location?.address ?? "");
+  const [point, pickPoint] = useState<Position | undefined>(
+    person?.location?.point,
+  );
+  const [map, showMap] = useState(false);
   const [duplicate, setDuplicate] = useState<Contact>();
   return (
     <Form
@@ -44,7 +52,15 @@ function ContactForm({
       save={async (f) => {
         const body = {
           ...(retention
-            ? { name: f("name").trim() }
+            ? {
+                name: f("name").trim(),
+                location:
+                  point || address.trim()
+                    ? { address: address.trim() || undefined, point }
+                    : null,
+                locationConsent: !!f("locate"),
+                exportAllowed: !!f("export"),
+              }
             : { fixtureName: "Khách mẫu " + f("code") }),
           tag: f("tag"),
           phone: retention
@@ -146,6 +162,62 @@ function ContactForm({
         </>
       )}
       <Choice title="Nhóm khách" name="tag" items={tags} value={person?.tag} />
+      {retention && (
+        <>
+          <label>
+            Địa chỉ lắp đặt · tùy chọn
+            <input
+              name="address"
+              autoComplete="off"
+              maxLength={160}
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+            />
+          </label>
+          <small>
+            Chỉ mở nếu đồng ý tải nền OpenStreetMap. Nhà cung cấp có thể suy ra
+            vùng đang xem.
+          </small>
+          <Button type="button" variant="soft" onClick={() => showMap(!map)}>
+            {map ? "Đóng bản đồ" : "Chọn vị trí trên bản đồ"}
+          </Button>
+          {map && (
+            <>
+              <small>
+                Nền OpenStreetMap tải theo khu vực đang xem. Ghim chỉ lưu khi
+                xác nhận và lưu hồ sơ.
+              </small>
+              <CustomerMap point={point} pick={pickPoint} />
+            </>
+          )}
+          {point && (
+            <div className="sales-bar">
+              <span>
+                Ghim · {point.lat}, {point.lng}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => pickPoint(undefined)}
+              >
+                Bỏ ghim
+              </Button>
+            </div>
+          )}
+          {(address.trim() || point) && (
+            <Tick
+              name="locate"
+              required
+              title="Khách đồng ý lưu địa chỉ hoặc ghim đã chọn tại Singapore để tư vấn."
+            />
+          )}
+          <Tick
+            name="export"
+            title="Khách cho phép đưa hồ sơ này vào tệp Excel cá nhân."
+            checked={person?.exportAllowed}
+          />
+        </>
+      )}
       {!person && (
         <Tick
           name="consent"
@@ -187,7 +259,9 @@ export function Customers({
 }) {
   const [pane, setPane] = useState(start === "add" ? "add" : "");
   const visitId = start.startsWith("visit/") ? start.slice(6) : undefined;
-  const [selected, pick] = useState("");
+  const [selected, pick] = useState(
+    start.startsWith("contact/") ? start.slice(8) : "",
+  );
   const [leadId, openLead] = useState(
     start.startsWith("lead/") ? start.slice(5) : "",
   );
@@ -247,6 +321,7 @@ export function Customers({
               Thêm khách
             </Button>
           </div>
+          {retention && people.length > 0 && <ExportContacts />}
           <div className="facets">
             {[
               ["all", "Tất cả"],
@@ -362,6 +437,21 @@ export function Customers({
             {person.retireAt && (
               <small>
                 {person.fixtureName} · Hạn lưu {stamp(person.retireAt)}
+              </small>
+            )}
+            {person.location?.address && (
+              <p>Địa chỉ · {person.location.address}</p>
+            )}
+            {person.location?.point && (
+              <p>
+                Ghim · {person.location.point.lat}, {person.location.point.lng}
+              </p>
+            )}
+            {person.name && !person.doNotContact && detail.data && (
+              <small>
+                {person.exportAllowed
+                  ? "Cho phép xuất Excel"
+                  : "Không xuất Excel"}
               </small>
             )}
             {detail.error && (
@@ -505,6 +595,65 @@ export function Customers({
           pick={pick}
           close={close}
         />
+      )}
+    </div>
+  );
+}
+function ExportContacts() {
+  const [opened, show] = useState(false),
+    [busy, wait] = useState(false),
+    [error, setError] = useState("");
+  return (
+    <div className="flex justify-end">
+      <Button
+        variant="soft"
+        onClick={() => {
+          setError("");
+          show(true);
+        }}
+      >
+        Xuất Excel
+      </Button>
+      {opened && (
+        <Dialog
+          title="Xuất danh sách khách hàng"
+          close={() => {
+            if (!busy) show(false);
+          }}
+        >
+          <p>
+            Tệp gồm toàn bộ khách đã cho phép xuất và chưa rút đồng ý, kể cả
+            ngoài bộ lọc. Mỗi cơ hội một dòng, bao gồm số điện thoại, địa chỉ,
+            tọa độ và lịch hẹn còn mở.
+          </p>
+          <p>
+            Chỉ xác nhận khi được phép xuất thông tin định danh. Tệp tải về
+            không được mã hóa. Chỉ lưu trên thiết bị riêng và xóa khi hết mục
+            đích sử dụng.
+          </p>
+          {error && <p role="alert">{error}</p>}
+          <Button
+            disabled={busy}
+            onClick={async () => {
+              wait(true);
+              setError("");
+              try {
+                await downloadContacts();
+                show(false);
+              } catch (e) {
+                setError(
+                  e instanceof ApiFailure && e.status === 409
+                    ? "Chưa có hồ sơ được phép xuất. Kiểm tra quyền trong Sửa hồ sơ."
+                    : feedback(e),
+                );
+              } finally {
+                wait(false);
+              }
+            }}
+          >
+            {busy ? "Đang tạo tệp…" : "Xác nhận tải Excel"}
+          </Button>
+        </Dialog>
       )}
     </div>
   );

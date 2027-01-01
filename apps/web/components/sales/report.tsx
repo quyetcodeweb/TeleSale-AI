@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { localTime, stamp, sources, useReport } from "@/lib/sales";
 import { Waiting } from "./forms";
-export function Report() {
+export function Report({ privateCrm }: { privateCrm: boolean }) {
   const today = localTime().slice(0, 10);
   const [from, start] = useState(today.slice(0, 8) + "01");
   const [to, end] = useState(today);
@@ -69,27 +69,32 @@ export function Report() {
               ))}
             </select>
           </label>
-          <label>
-            Khu khảo sát
-            <select value={area} onChange={(e) => setArea(e.target.value)}>
-              <option value="">Mọi khu</option>
-              {area && !data?.areas.some((row) => row.id === area) && (
-                <option value={area}>
-                  {data ? "Khu đã xóa" : "Đang tải…"}
-                </option>
-              )}
-              {data?.areas.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          {!privateCrm && (
+            <label>
+              Khu khảo sát
+              <select value={area} onChange={(e) => setArea(e.target.value)}>
+                <option value="">Mọi khu</option>
+                {area && !data?.areas.some((row) => row.id === area) && (
+                  <option value={area}>
+                    {data ? "Khu đã xóa" : "Đang tải…"}
+                  </option>
+                )}
+                {data?.areas.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
         {(source || area) && (
           <p className="kpi-note">
-            Nguồn lọc cơ hội, lắp đặt và lịch hẹn. Khu lọc lượt ghé và điểm tiếp
-            cận. Bài đăng tính theo ngày.
+            Nguồn lọc cơ hội, lắp đặt và lịch hẹn.{" "}
+            {privateCrm
+              ? "Lượt gặp tính từ trao đổi trực tiếp."
+              : "Khu lọc lượt ghé và điểm tiếp cận."}{" "}
+            Bài đăng tính theo ngày.
           </p>
         )}
       </section>
@@ -122,8 +127,8 @@ export function Report() {
               "Cơ hội mới": data.leads,
               "Bài đã xác nhận thủ công": data.published,
               "Đã lắp đặt": data.installed,
-              "Lượt ghé": data.visits,
-              "Điểm đã tiếp cận": data.reached,
+              [privateCrm ? "Lượt gặp mặt" : "Lượt ghé"]: data.visits,
+              [privateCrm ? "Khách đã gặp" : "Điểm đã tiếp cận"]: data.reached,
               "Hẹn hoàn thành": data.done,
             }).map(([label, n]) => (
               <div className="sale-row" key={label}>
@@ -160,7 +165,8 @@ export function Report() {
                     {row.date.split("-").reverse().join("/")}
                   </time>
                   <label>
-                    Lượt ghé <progress value={row.visits} max={maximum} />
+                    {privateCrm ? "Lượt gặp" : "Lượt ghé"}{" "}
+                    <progress value={row.visits} max={maximum} />
                     <b>{row.visits}</b>
                   </label>
                   <label>
@@ -171,23 +177,25 @@ export function Report() {
               ))}
             </div>
           </section>
-          <section className="box">
-            <h2>Lượt ghé theo khu</h2>
-            {!data.visits && <p>Chưa có lượt ghé trong kỳ.</p>}
-            {data.areas
-              .filter((row) => row.visits)
-              .map((row) => (
-                <div key={row.id} className="sale-row">
-                  <span>{row.name}</span>
-                  <progress
-                    aria-label={row.name}
-                    max={data.visits}
-                    value={row.visits}
-                  />
-                  <b>{row.visits}</b>
-                </div>
-              ))}
-          </section>
+          {!privateCrm && (
+            <section className="box">
+              <h2>Lượt ghé theo khu</h2>
+              {!data.visits && <p>Chưa có lượt ghé trong kỳ.</p>}
+              {data.areas
+                .filter((row) => row.visits)
+                .map((row) => (
+                  <div key={row.id} className="sale-row">
+                    <span>{row.name}</span>
+                    <progress
+                      aria-label={row.name}
+                      max={data.visits}
+                      value={row.visits}
+                    />
+                    <b>{row.visits}</b>
+                  </div>
+                ))}
+            </section>
+          )}
         </>
       )}
     </div>

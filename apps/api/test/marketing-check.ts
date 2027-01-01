@@ -25,6 +25,12 @@ export async function checkMarketing(
     { ...channel, profileUrl: "https://outside.invalid/" },
     400,
   );
+  for (const profileUrl of [
+    "https://facebook.com.evil.invalid/test",
+    "https://www.facebook.com/redirect?next=https://outside.invalid",
+    "https://www.instagram.com/wrong",
+  ])
+    await create("social-accounts", { ...channel, profileUrl }, 400);
   const a = await create("social-accounts", channel);
   assert.equal(
     (await get("social-accounts/" + a.id + "/capabilities")).PUBLISH,
@@ -148,7 +154,7 @@ export async function checkMarketing(
     409,
   );
   const { id: productId } = await create("products", {
-    name: "Gói mẫu Q1",
+    name: "Truyền hình QA",
     serviceType: "TV",
     active: true,
   });
@@ -157,7 +163,7 @@ export async function checkMarketing(
     terms: "MONTHLY",
     priceVnd: 12000,
     setupFeeVnd: 0,
-    sourceUrl: "https://example.invalid/sample/2",
+    sourceUrl: "https://fpt.vn/qa-only",
     validFrom: new Date(now - 60000).toISOString(),
     validTo: later,
     regionScope: "ALL",
@@ -211,7 +217,7 @@ export async function checkMarketing(
   const group = await create("social-groups", {
     accountId: groupChannel.id,
     groupName: "Nhóm A",
-    groupUrl: "https://example.invalid/group/" + randomUUID().slice(0, 8),
+    groupUrl: "https://www.facebook.com/groups/" + randomUUID().slice(0, 8),
     rules: "REVIEW",
     postingLimit: 1,
   });

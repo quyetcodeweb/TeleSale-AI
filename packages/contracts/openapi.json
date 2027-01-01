@@ -419,6 +419,72 @@
         ]
       }
     },
+    "/api/v1/contacts/pins": {
+      "get": {
+        "operationId": "ContactsController_pins",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Pin"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Contacts"
+        ]
+      }
+    },
+    "/api/v1/contacts/export": {
+      "post": {
+        "operationId": "ContactsController_export",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmExport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Contacts"
+        ]
+      }
+    },
     "/api/v1/contacts/{id}": {
       "get": {
         "operationId": "ContactsController_get",
@@ -3687,6 +3753,7 @@
               "CONSENT_GRANTED",
               "CONSENT_WITHDRAWN",
               "CONTACT_GRANTED",
+              "CONTACT_EXPORT",
               "CONTACT_ERASE",
               "CONTACT_EXPIRE",
               "PUBLICATION_APPROVE",
@@ -3804,6 +3871,12 @@
       "ContactView": {
         "type": "object",
         "properties": {
+          "location": {
+            "type": "object"
+          },
+          "exportAllowed": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -3851,6 +3924,40 @@
           "doNotContact"
         ]
       },
+      "Pin": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "lat",
+          "lng"
+        ]
+      },
+      "ConfirmExport": {
+        "type": "object",
+        "properties": {
+          "confirmed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirmed"
+        ]
+      },
       "Lookup": {
         "type": "object",
         "properties": {
@@ -3869,6 +3976,17 @@
           "phone": {
             "type": "string",
             "example": "0000000001"
+          },
+          "location": {
+            "type": "object",
+            "nullable": true,
+            "description": "Address and/or point with lat and lng. Null removes the saved location."
+          },
+          "locationConsent": {
+            "type": "boolean"
+          },
+          "exportAllowed": {
+            "type": "boolean"
           },
           "name": {
             "type": "string"
@@ -3909,6 +4027,17 @@
           "phone": {
             "type": "string",
             "example": "0000000001"
+          },
+          "location": {
+            "type": "object",
+            "nullable": true,
+            "description": "Address and/or point with lat and lng. Null removes the saved location."
+          },
+          "locationConsent": {
+            "type": "boolean"
+          },
+          "exportAllowed": {
+            "type": "boolean"
           },
           "name": {
             "type": "string"
@@ -4308,6 +4437,9 @@
           "sourceUrl": {
             "type": "string"
           },
+          "approvedExcerpt": {
+            "type": "string"
+          },
           "title": {
             "type": "string"
           },
@@ -4325,6 +4457,7 @@
         "required": [
           "verified",
           "sourceUrl",
+          "approvedExcerpt",
           "title",
           "classification",
           "validUntil"
@@ -4337,6 +4470,9 @@
             "type": "boolean"
           },
           "sourceUrl": {
+            "type": "string"
+          },
+          "approvedExcerpt": {
             "type": "string"
           },
           "title": {
@@ -4359,6 +4495,7 @@
         "required": [
           "verified",
           "sourceUrl",
+          "approvedExcerpt",
           "title",
           "classification",
           "validUntil",

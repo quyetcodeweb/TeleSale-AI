@@ -31,12 +31,19 @@ async function request(path: string, options: RequestInit = {}) {
   }
   return response;
 }
-export async function downloadContacts() {
+export const downloadContacts = () =>
+  spreadsheet("/contacts/export", "khach-hang.xlsx", { confirmed: true });
+export const downloadReport = (filters: object) =>
+  spreadsheet("/reports/export", "bao-cao.xlsx", {
+    ...filters,
+    includeContactDetails: false,
+  });
+async function spreadsheet(path: string, filename: string, body: object) {
   const { csrfToken } = challenge.parse(await call("/auth/csrf"));
-  const response = await request("/contacts/export", {
+  const response = await request(path, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-csrf-token": csrfToken },
-    body: JSON.stringify({ confirmed: true }),
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(45000),
   });
   if (!response.headers.get("content-type")?.includes("spreadsheetml.sheet"))
@@ -44,7 +51,7 @@ export async function downloadContacts() {
   const blob = await response.blob();
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
-  link.download = "khach-hang.xlsx";
+  link.download = filename;
   document.body.appendChild(link);
   link.click();
   link.remove();

@@ -233,7 +233,7 @@ export function Catalog() {
           </label>
           <Tick
             name="publicSafe"
-            title="Cho phép dùng ưu đãi đã xác minh trong bài viết"
+            title="Cho phép dùng ưu đãi đã xác minh trong bài viết và trang tư vấn"
             checked={!!o?.publicSafe}
           />
           <Verify item={o} until={o?.validTo} />

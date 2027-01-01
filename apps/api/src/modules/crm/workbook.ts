@@ -39,6 +39,7 @@ const sources = {
   FIELD: "Thị trường",
   SOCIAL: "Mạng xã hội",
   REFERRAL: "Giới thiệu",
+  LANDING: "Trang tư vấn",
   UNKNOWN: "Chưa rõ",
 };
 const services = { INTERNET: "Internet", TV: "Truyền hình", CAMERA: "Camera" };

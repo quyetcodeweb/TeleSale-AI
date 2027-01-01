@@ -1,6 +1,13 @@
 import "reflect-metadata";
 import { checkMarketing } from "./marketing-check.js";
 import { checkField } from "./field-check.js";
+import { createRequire } from "node:module";
+const jsQR: typeof import("jsqr").default = createRequire(import.meta.url)(
+  "jsqr",
+);
+import { unzipSync, strFromU8 } from "fflate";
+import { reportSheet } from "../src/modules/reports.js";
+import { PNG } from "pngjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -146,24 +153,6 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
       .set("Origin", cfg.APP_ORIGIN)
       .set("Cookie", first + "; " + CSRF + "=" + csrf)
       .set("x-csrf-token", csrf);
-  for (const endpoint of [
-    "audit",
-    "contacts",
-    "leads",
-    "follow-ups",
-    "products",
-    "knowledge",
-    "reports/summary",
-    "social-accounts",
-    "social-groups",
-    "campaigns",
-    "posts",
-    "publications",
-    "inbox/tasks",
-    "ai/usage",
-    "media",
-  ])
-    await api.get("/api/v1/" + endpoint).expect(401);
   const phone =
     "0000" + String(Math.floor(Math.random() * 1000000)).padStart(6, "0");
   const fields = {
@@ -269,6 +258,7 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
   await crm("offers/" + offer.id, "patch")
     .send({
       ...input,
+      publicSafe: true,
       validTo: new Date(Date.now() + 86400000).toISOString(),
       baseVersion: 1,
     })
@@ -276,12 +266,231 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
   await crm(lp + "/stage")
     .send(reg)
     .expect(409);
+  // A separate server keeps the public rate window isolated from the long M1–5 regression.
+  const intake = await createApp();
+  await intake.init();
+  t.after(async () => {
+    await intake.close();
+  });
+  const m6api = request(intake.getHttpServer());
+  for (const endpoint of [
+    "audit",
+    "contacts",
+    "leads",
+    "follow-ups",
+    "products",
+    "knowledge",
+    "reports/summary",
+    "tracking-links",
+    "referral-links",
+    "submissions",
+    "commission-rules",
+    "commissions",
+    "kpi-targets",
+    "social-accounts",
+    "social-groups",
+    "campaigns",
+    "posts",
+    "publications",
+    "inbox/tasks",
+    "ai/usage",
+    "media",
+  ])
+    await m6api.get("/api/v1/" + endpoint).expect(401);
+  const m6 = (path: string, method: "get" | "post" | "patch" = "post") =>
+    m6api[method]("/api/v1/" + path)
+      .set("Origin", cfg.APP_ORIGIN)
+      .set("Cookie", first + "; " + CSRF + "=" + csrf)
+      .set("x-csrf-token", csrf);
+  const month = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 7);
+  const target = {
+    month,
+    metric: "INSTALLED",
+    targetValue: 12,
+    baseVersion: 0,
+  };
+  const currentTarget = (
+    await m6("kpi-targets?month=" + month, "get")
+  ).body.find((p: { metric: string }) => p.metric === "INSTALLED");
+  await m6("kpi-targets")
+    .send({ ...target, baseVersion: currentTarget?.version ?? 0 })
+    .expect(201);
+  await m6("kpi-targets").send(target).expect(409);
+  const rule = {
+    productId: product.id,
+    effectiveFrom: "2020-01-01",
+    effectiveTo: "2049-12-31",
+    qualifyingStatus: "INSTALLED",
+    fixedAmountVnd: 15000,
+  };
+  await m6("commission-rules").send(rule).expect(201);
+  await m6("commission-rules")
+    .send({ ...rule, fixedAmountVnd: 20000 })
+    .expect(409);
+  const campaign = (
+    await m6("campaigns")
+      .send({
+        name: "QR QA",
+        objective: "CONSULT",
+        active: true,
+        startAt: new Date(Date.now() - 30000).toISOString(),
+        endAt: new Date(Date.now() + 86400000).toISOString(),
+      })
+      .expect(201)
+  ).body;
+  const link = (
+    await m6("referral-links")
+      .send({ label: "GT-TEST", campaignId: campaign.id })
+      .expect(201)
+  ).body;
+  const png = PNG.sync.read(
+    (await m6("tracking-links/" + link.id + "/qr", "get").expect(200)).body,
+  );
+  assert.equal(
+    jsQR(new Uint8ClampedArray(png.data), png.width, png.height)?.data,
+    link.url,
+  );
+  const src = new URL(link.url).searchParams.get("src");
+  assert.match(
+    link.url,
+    /^https:\/\/(localhost|127\.0\.0\.1):\d+\/tu-van\?src=[\w-]{24}$/,
+  );
+  const landing = await m6api
+    .get("/api/v1/public/landing?src=" + src)
+    .expect(200);
+  assert.ok(landing.body.services.includes("INTERNET"));
+  const form = {
+    src,
+    name: "Khách mẫu 9",
+    phone,
+    requestKey: randomUUID(),
+    service: "INTERNET",
+    region: "CENTRAL",
+    consent: true,
+    website: "",
+    noticeVersion: landing.body.noticeVersion,
+  };
+  const sendForm = (fields: object) =>
+    m6api
+      .post("/api/v1/public/leads")
+      .set("Origin", cfg.APP_ORIGIN)
+      .set("Cookie", CSRF + "=" + csrf)
+      .set("x-csrf-token", csrf)
+      .send(fields);
+  await sendForm({ ...form, consent: false }).expect(400);
+  await sendForm({ ...form, website: "spam" }).expect(400);
+  await sendForm({ ...form, phone: "123" }).expect(400);
+  await Promise.all([
+    sendForm(form).expect(201, { received: true }),
+    sendForm(form).expect(201, { received: true }),
+  ]);
+  assert.equal(
+    await db.publicSubmission.count({ where: { requestKey: form.requestKey } }),
+    1,
+  );
+  const pending = (await m6("submissions", "get").expect(200)).body.find(
+    (p: { phone: string }) => p.phone === phone,
+  );
+  assert.equal(pending.duplicate.id, contact.id);
+  await m6("submissions/" + pending.id, "patch")
+    .send({ baseVersion: 1, decision: "ACCEPT" })
+    .expect(409);
+  const attached = (
+    await m6("submissions/" + pending.id, "patch")
+      .send({ baseVersion: 1, decision: "LINK", contactId: contact.id })
+      .expect(200)
+  ).body;
+  const attachedLead = await db.lead.findUniqueOrThrow({
+    where: { id: attached.leadId },
+  });
+  assert.equal(attachedLead.sourceType, "REFERRAL");
+  assert.equal(attachedLead.trackingLinkId, link.id);
+  assert.equal(
+    (await db.contact.findUniqueOrThrow({ where: { id: contact.id } }))
+      .fixtureName,
+    fields.fixtureName,
+  );
+  await sendForm({ ...form, requestKey: randomUUID() }).expect(201);
+  await sendForm({ ...form, requestKey: randomUUID() }).expect(429);
+  await m6("tracking-links/" + link.id, "patch")
+    .send({ baseVersion: 1, active: false })
+    .expect(200);
+  await m6api.get("/api/v1/public/landing?src=" + src).expect(404);
   await crm(lp + "/stage")
     .send({ ...reg, offerVersion: 2 })
     .expect(201);
   await crm(lp + "/stage")
     .send({ stage: "INSTALLED", baseVersion: 3, reasonCode: "PROGRESS" })
     .expect(201);
+  const entries = (
+    await m6("commissions?month=" + month, "get").expect(200)
+  ).body.filter(
+    (p: { ruleSnapshot: { productId: string } }) =>
+      p.ruleSnapshot.productId === product.id,
+  );
+  assert.equal(entries.length, 1);
+  const entry = entries[0];
+  assert.equal(entry.amountVnd, 15000);
+  await m6("commission-rules")
+    .send({
+      ...rule,
+      effectiveFrom: "2050-01-01",
+      effectiveTo: "2050-12-31",
+      fixedAmountVnd: 25000,
+    })
+    .expect(201);
+  const payout = (status: string, baseVersion: number, extra = {}) =>
+    m6("commissions/" + entry.id, "patch").send({
+      status,
+      baseVersion,
+      ...extra,
+    });
+  await payout("PAID", 1).expect(409);
+  await payout("CONFIRMED", 1, { adjustmentVnd: -1000 }).expect(400);
+  await payout("CONFIRMED", 1, {
+    adjustmentVnd: -1000,
+    reason: "QA điều chỉnh",
+  }).expect(200);
+  const paid = (await payout("PAID", 2).expect(200)).body;
+  assert.equal(paid.ruleSnapshot.amount, 15000);
+  assert.equal(paid.amountVnd + paid.adjustmentVnd, 14000);
+  await payout("PAID", 3).expect(409);
+  await m6("reports/export").send({ includeContactDetails: true }).expect(400);
+  const exported = await m6("reports/export")
+    .send({ source: "FIELD", includeContactDetails: false })
+    .buffer(true)
+    .parse((res, done) => {
+      const parts: Buffer[] = [];
+      res.on("data", (chunk) => parts.push(Buffer.from(chunk)));
+      res.on("end", () => done(null, Buffer.concat(parts)));
+    })
+    .expect(200);
+  const sheets = unzipSync(exported.body);
+  const book = strFromU8(sheets["xl/workbook.xml"]!);
+  for (const name of [
+    "Overview",
+    "Leads",
+    "Field visits",
+    "Publications",
+    "Commission",
+  ])
+    assert.ok(book.includes('name="' + name + '"'));
+  const sheet5 = strFromU8(sheets["xl/worksheets/sheet5.xml"]!);
+  const total = (
+    await m6("reports/summary?source=FIELD", "get")
+  ).body.commissions.find((c: { status: string }) => c.status === "PAID");
+  assert.ok(
+    sheet5.includes("<v>" + (total.amount + total.adjustment) + "</v>"),
+  );
+  const xml = Object.values(sheets)
+    .map((x) => strFromU8(x))
+    .join("");
+  assert.ok(!xml.includes(phone) && !xml.includes("<f>"));
+  assert.equal(
+    (reportSheet("QA", ["Data"], [["=1+1"]]).data[1]?.[0] as { value: string })
+      .value,
+    "'=1+1",
+  );
   await crm("reports/summary?source=OTHER", "get").expect(400);
   await crm("reports/summary?territoryId=invalid", "get").expect(400);
   const emptyReport = await crm(

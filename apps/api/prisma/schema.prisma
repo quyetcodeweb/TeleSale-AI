@@ -15,6 +15,12 @@ enum OwnerStatus {
 }
 
 model User {
+  trackingLinks   TrackingLink[]
+  submissions     PublicSubmission[]
+  referralLinks   ReferralLink[]
+  targets         KpiTarget[]
+  rules           CommissionRule[]
+  entries         CommissionEntry[]
   socialAccounts  SocialAccount[]
   socialGroups    SocialGroup[]
   campaigns       Campaign[]
@@ -28,12 +34,12 @@ model User {
   aiRuns          AiRun[]
   manualControls  ManualControl[]
   inboxTasks      InboxTask[]
-  id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  loginName       String           @unique @map("login_name")
-  passwordHash    String           @map("password_hash")
-  status          OwnerStatus      @default(ACTIVE)
-  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id              String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  loginName       String             @unique @map("login_name")
+  passwordHash    String             @map("password_hash")
+  status          OwnerStatus        @default(ACTIVE)
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
   settings        OwnerSettings?
   sessions        Session[]
   contacts        Contact[]
@@ -69,17 +75,17 @@ model Session {
 }
 
 model OwnerSettings {
-  ownerId           String   @id @map("owner_id") @db.Uuid
-  owner             User     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
-  timezone          String   @default("Asia/Ho_Chi_Minh")
-  liveMode          Boolean  @default(false) @map("live_mode")
+  ownerId           String    @id @map("owner_id") @db.Uuid
+  owner             User      @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  timezone          String    @default("Asia/Ho_Chi_Minh")
+  liveMode          Boolean   @default(false) @map("live_mode")
   crmApprovedAt     DateTime? @map("crm_approved_at") @db.Timestamptz(3)
   crmKeyId          String?   @map("crm_key_id")
-  publishingEnabled Boolean  @default(false) @map("publishing_enabled")
-  aiDailyLimit      Int      @default(0) @map("ai_daily_limit")
-  retentionDays     Int?     @map("retention_days")
-  mapProvider       String   @default("MAPLIBRE") @map("map_provider")
-  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  publishingEnabled Boolean   @default(false) @map("publishing_enabled")
+  aiDailyLimit      Int       @default(0) @map("ai_daily_limit")
+  retentionDays     Int?      @map("retention_days")
+  mapProvider       String    @default("MAPLIBRE") @map("map_provider")
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("owner_settings")
 }
@@ -108,6 +114,7 @@ enum ConsentAction {
 }
 
 enum LeadSource {
+  LANDING
   FIELD
   REFERRAL
   SOCIAL
@@ -150,20 +157,21 @@ enum KnowledgeClass {
 }
 
 model Contact {
-  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  ownerId       String         @map("owner_id") @db.Uuid
-  owner         User           @relation(fields: [ownerId], references: [id], onDelete: Restrict)
-  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  version       Int            @default(1)
-  deletedAt     DateTime?      @map("deleted_at") @db.Timestamptz(3)
-  fixtureName   String         @map("fixture_name")
-  phoneLookup   String?        @map("phone_lookup")
-  identityBox   Json?          @map("identity_box")
-  retireAt      DateTime?      @map("retire_at") @db.Timestamptz(3)
-  contactMethod ContactChannel @map("contact_method")
+  submissions   PublicSubmission[]
+  id            String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId       String             @map("owner_id") @db.Uuid
+  owner         User               @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version       Int                @default(1)
+  deletedAt     DateTime?          @map("deleted_at") @db.Timestamptz(3)
+  fixtureName   String             @map("fixture_name")
+  phoneLookup   String?            @map("phone_lookup")
+  identityBox   Json?              @map("identity_box")
+  retireAt      DateTime?          @map("retire_at") @db.Timestamptz(3)
+  contactMethod ContactChannel     @map("contact_method")
   tag           String
-  doNotContact  Boolean        @default(false) @map("do_not_contact")
+  doNotContact  Boolean            @default(false) @map("do_not_contact")
   consents      ConsentEvent[]
   leads         Lead[]
 
@@ -193,21 +201,24 @@ model ConsentEvent {
 }
 
 model Lead {
+  trackingLinkId  String?            @map("tracking_link_id") @db.Uuid
+  trackingLink    TrackingLink?      @relation(fields: [ownerId, trackingLinkId], references: [ownerId, id], onDelete: Restrict)
+  submissions     PublicSubmission[]
   inboxTasks      InboxTask[]
-  fieldVisitId    String?          @map("field_visit_id") @db.Uuid
-  fieldVisit      FieldVisit?      @relation(fields: [ownerId, fieldVisitId], references: [ownerId, id], onDelete: Restrict)
-  id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  ownerId         String           @map("owner_id") @db.Uuid
-  owner           User             @relation(fields: [ownerId], references: [id], onDelete: Restrict)
-  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  version         Int              @default(1)
-  deletedAt       DateTime?        @map("deleted_at") @db.Timestamptz(3)
-  contactId       String           @map("contact_id") @db.Uuid
-  contact         Contact          @relation(fields: [ownerId, contactId], references: [ownerId, id], onDelete: Restrict)
-  serviceInterest ServiceKind      @map("service_interest")
-  sourceType      LeadSource       @map("source_type")
-  stage           LeadStage        @default(NEW)
+  fieldVisitId    String?            @map("field_visit_id") @db.Uuid
+  fieldVisit      FieldVisit?        @relation(fields: [ownerId, fieldVisitId], references: [ownerId, id], onDelete: Restrict)
+  id              String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId         String             @map("owner_id") @db.Uuid
+  owner           User               @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version         Int                @default(1)
+  deletedAt       DateTime?          @map("deleted_at") @db.Timestamptz(3)
+  contactId       String             @map("contact_id") @db.Uuid
+  contact         Contact            @relation(fields: [ownerId, contactId], references: [ownerId, id], onDelete: Restrict)
+  serviceInterest ServiceKind        @map("service_interest")
+  sourceType      LeadSource         @map("source_type")
+  stage           LeadStage          @default(NEW)
   urgent          Boolean
   requested       Boolean
   events          LeadStageEvent[]
@@ -281,17 +292,18 @@ model FollowUp {
 }
 
 model Product {
-  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  ownerId     String        @map("owner_id") @db.Uuid
-  owner       User          @relation(fields: [ownerId], references: [id], onDelete: Restrict)
-  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  version     Int           @default(1)
-  deletedAt   DateTime?     @map("deleted_at") @db.Timestamptz(3)
+  rules       CommissionRule[]
+  id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId     String           @map("owner_id") @db.Uuid
+  owner       User             @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version     Int              @default(1)
+  deletedAt   DateTime?        @map("deleted_at") @db.Timestamptz(3)
   name        String
-  serviceType ServiceKind   @map("service_type")
+  serviceType ServiceKind      @map("service_type")
   description String
-  active      Boolean       @default(true)
+  active      Boolean          @default(true)
   offers      Offer[]
   sales       SalesResult[]
 
@@ -345,24 +357,25 @@ model KnowledgeItem {
 }
 
 model SalesResult {
-  id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  ownerId      String     @map("owner_id") @db.Uuid
-  owner        User       @relation(fields: [ownerId], references: [id], onDelete: Restrict)
-  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  version      Int        @default(1)
-  deletedAt    DateTime?  @map("deleted_at") @db.Timestamptz(3)
-  leadId       String     @map("lead_id") @db.Uuid
-  lead         Lead       @relation(fields: [ownerId, leadId], references: [ownerId, id], onDelete: Restrict)
-  productId    String     @map("product_id") @db.Uuid
-  product      Product    @relation(fields: [ownerId, productId], references: [ownerId, id], onDelete: Restrict)
-  offerId      String     @map("offer_id") @db.Uuid
-  offer        Offer      @relation(fields: [ownerId, offerId], references: [ownerId, id], onDelete: Restrict)
-  offerVersion Int        @map("offer_version")
-  priceVnd     Int        @map("price_vnd")
+  commissions  CommissionEntry[]
+  id           String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId      String            @map("owner_id") @db.Uuid
+  owner        User              @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version      Int               @default(1)
+  deletedAt    DateTime?         @map("deleted_at") @db.Timestamptz(3)
+  leadId       String            @map("lead_id") @db.Uuid
+  lead         Lead              @relation(fields: [ownerId, leadId], references: [ownerId, id], onDelete: Restrict)
+  productId    String            @map("product_id") @db.Uuid
+  product      Product           @relation(fields: [ownerId, productId], references: [ownerId, id], onDelete: Restrict)
+  offerId      String            @map("offer_id") @db.Uuid
+  offer        Offer             @relation(fields: [ownerId, offerId], references: [ownerId, id], onDelete: Restrict)
+  offerVersion Int               @map("offer_version")
+  priceVnd     Int               @map("price_vnd")
   status       SaleStatus
-  registeredAt DateTime   @map("registered_at") @db.Timestamptz(3)
-  installedAt  DateTime?  @map("installed_at") @db.Timestamptz(3)
+  registeredAt DateTime          @map("registered_at") @db.Timestamptz(3)
+  installedAt  DateTime?         @map("installed_at") @db.Timestamptz(3)
 
   @@unique([ownerId, leadId])
   @@unique([ownerId, id])
@@ -549,18 +562,19 @@ model SocialGroup {
 }
 
 model Campaign {
-  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  ownerId   String    @map("owner_id") @db.Uuid
-  owner     User      @relation(fields: [ownerId], references: [id], onDelete: Restrict)
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  version   Int       @default(1)
-  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  links     TrackingLink[]
+  id        String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId   String         @map("owner_id") @db.Uuid
+  owner     User           @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version   Int            @default(1)
+  deletedAt DateTime?      @map("deleted_at") @db.Timestamptz(3)
   name      String
   objective String
-  startAt   DateTime  @map("start_at") @db.Timestamptz(3)
-  endAt     DateTime  @map("end_at") @db.Timestamptz(3)
-  active    Boolean   @default(true)
+  startAt   DateTime       @map("start_at") @db.Timestamptz(3)
+  endAt     DateTime       @map("end_at") @db.Timestamptz(3)
+  active    Boolean        @default(true)
 
   posts Post[]
 
@@ -767,4 +781,149 @@ model InboxTask {
   @@unique([ownerId, id])
   @@index([ownerId, status, dueAt])
   @@map("inbox_tasks")
+}
+
+enum CaptureStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum TrackingChannel {
+  LANDING
+  SOCIAL
+  FIELD
+  REFERRAL
+}
+
+enum TargetMetric {
+  LEADS
+  INSTALLED
+  VISITS
+  PUBLISHED
+}
+
+enum CommissionStatus {
+  ESTIMATED
+  CONFIRMED
+  PAID
+  VOID
+}
+
+model TrackingLink {
+  id          String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId     String             @map("owner_id") @db.Uuid
+  owner       User               @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  version     Int                @default(1)
+  publicCode  String             @unique @map("public_code")
+  channel     TrackingChannel
+  campaignId  String?            @map("campaign_id") @db.Uuid
+  campaign    Campaign?          @relation(fields: [ownerId, campaignId], references: [ownerId, id], onDelete: Restrict)
+  active      Boolean            @default(true)
+  submissions PublicSubmission[]
+  leads       Lead[]
+  referral    ReferralLink?
+
+  @@unique([ownerId, id])
+  @@map("tracking_links")
+}
+
+model ReferralLink {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId        String       @map("owner_id") @db.Uuid
+  owner          User         @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  version        Int          @default(1)
+  trackingLinkId String       @unique @map("tracking_link_id") @db.Uuid
+  trackingLink   TrackingLink @relation(fields: [ownerId, trackingLinkId], references: [ownerId, id], onDelete: Restrict)
+  label          String
+
+  @@unique([ownerId, id])
+  @@unique([ownerId, trackingLinkId])
+  @@map("referral_links")
+}
+
+model PublicSubmission {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId        String        @map("owner_id") @db.Uuid
+  owner          User          @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  version        Int           @default(1)
+  requestKey     String        @unique @map("request_key") @db.Uuid
+  trackingLinkId String        @map("tracking_link_id") @db.Uuid
+  trackingLink   TrackingLink  @relation(fields: [ownerId, trackingLinkId], references: [ownerId, id], onDelete: Restrict)
+  noticeVersion  String        @map("notice_version")
+  status         CaptureStatus @default(PENDING)
+  fixtureName    String?       @map("fixture_name")
+  fixturePhone   String?       @map("fixture_phone")
+  region         String
+  service        ServiceKind
+  contactId      String?       @map("contact_id") @db.Uuid
+  contact        Contact?      @relation(fields: [ownerId, contactId], references: [ownerId, id], onDelete: Restrict)
+  leadId         String?       @map("lead_id") @db.Uuid
+  lead           Lead?         @relation(fields: [ownerId, leadId], references: [ownerId, id], onDelete: Restrict)
+
+  @@unique([ownerId, id])
+  @@index([ownerId, status])
+  @@map("public_submissions")
+}
+
+model KpiTarget {
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId     String       @map("owner_id") @db.Uuid
+  owner       User         @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  version     Int          @default(1)
+  monthStart  DateTime     @map("month_start") @db.Date
+  metric      TargetMetric
+  targetValue Int          @map("target_value")
+
+  @@unique([ownerId, id])
+  @@unique([ownerId, monthStart, metric])
+  @@map("kpi_targets")
+}
+
+model CommissionRule {
+  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId          String            @map("owner_id") @db.Uuid
+  owner            User              @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  version          Int               @default(1)
+  productId        String            @map("product_id") @db.Uuid
+  product          Product           @relation(fields: [ownerId, productId], references: [ownerId, id], onDelete: Restrict)
+  effectiveFrom    DateTime          @map("effective_from") @db.Date
+  effectiveTo      DateTime          @map("effective_to") @db.Date
+  fixedAmountVnd   Int               @map("fixed_amount_vnd")
+  qualifyingStatus SaleStatus        @map("qualifying_status")
+  entries          CommissionEntry[]
+
+  @@unique([ownerId, id])
+  @@index([ownerId, productId, qualifyingStatus])
+  @@map("commission_rules")
+}
+
+model CommissionEntry {
+  id            String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId       String           @map("owner_id") @db.Uuid
+  owner         User             @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  version       Int              @default(1)
+  salesResultId String           @map("sales_result_id") @db.Uuid
+  sale          SalesResult      @relation(fields: [ownerId, salesResultId], references: [ownerId, id], onDelete: Restrict)
+  ruleId        String           @map("rule_id") @db.Uuid
+  rule          CommissionRule   @relation(fields: [ownerId, ruleId], references: [ownerId, id], onDelete: Restrict)
+  ruleSnapshot  Json             @map("rule_snapshot")
+  earnedAt      DateTime         @map("earned_at") @db.Timestamptz(3)
+  amountVnd     Int              @map("amount_vnd")
+  adjustmentVnd Int              @default(0) @map("adjustment_vnd")
+  reason        String?
+  status        CommissionStatus @default(ESTIMATED)
+  confirmedAt   DateTime?        @map("confirmed_at") @db.Timestamptz(3)
+  paidAt        DateTime?        @map("paid_at") @db.Timestamptz(3)
+
+  @@unique([ownerId, id])
+  @@unique([salesResultId, ruleId])
+  @@index([ownerId, earnedAt])
+  @@map("commission_entries")
 }

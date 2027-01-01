@@ -1,7 +1,24 @@
-import { Controller, Get, Req, Query } from "@nestjs/common";
-import { ApiCookieAuth, ApiPropertyOptional } from "@nestjs/swagger";
+import writeWorkbook, { type Row } from "write-excel-file/node";
+import { workbookType } from "./crm/workbook.js";
+import {
+  Controller,
+  Get,
+  Req,
+  Query,
+  Post,
+  HttpCode,
+  Body,
+  StreamableFile,
+} from "@nestjs/common";
+import {
+  ApiCookieAuth,
+  ApiPropertyOptional,
+  ApiOkResponse,
+  ApiProperty,
+} from "@nestjs/swagger";
 import {
   IsOptional,
+  Equals,
   Matches,
   IsISO8601,
   IsEnum,
@@ -36,6 +53,41 @@ class ReportFilters extends Period {
   @IsUUID()
   territoryId?: string;
 }
+class ExportFilters extends ReportFilters {
+  @ApiProperty() @Equals(false) includeContactDetails!: false;
+}
+export function reportSheet(
+  sheet: string,
+  columns: string[],
+  lines: (string | number)[][],
+) {
+  const header: Row = columns.map((value) => ({
+    value,
+    type: String,
+    fontWeight: "bold",
+    backgroundColor: "#1746A2",
+    color: "#FFFFFF",
+  }));
+  const data: Row[] = [
+    header,
+    ...lines.map((line) =>
+      line.map((value) =>
+        typeof value === "number"
+          ? { value, type: Number }
+          : {
+              value: /^\s*[=+@-]/.test(value) ? "'" + value : value,
+              type: String,
+            },
+      ),
+    ),
+  ];
+  return {
+    sheet,
+    data,
+    stickyRowsCount: 1,
+    columns: columns.map(() => ({ width: 26 })),
+  };
+}
 export function period(q: Period, now = new Date()) {
   const day = new Date(now.getTime() + 7 * 3600000).toISOString().slice(0, 10);
   const from = q.from ?? day,
@@ -56,6 +108,85 @@ export function period(q: Period, now = new Date()) {
 @ApiCookieAuth()
 export class ReportsController {
   constructor(private db: Database) {}
+  @Post("export")
+  @HttpCode(200)
+  @ApiOkResponse({
+    content: {
+      [workbookType]: { schema: { type: "string", format: "binary" } },
+    },
+  })
+  async export(@Req() r: Context, @Body() filters: ExportFilters) {
+    const s = await this.summary(r, filters);
+    const book = await writeWorkbook([
+      reportSheet(
+        "Overview",
+        ["Chỉ số", "Kết quả"],
+        [
+          ["Từ ngày", s.from],
+          ["Đến ngày", s.to],
+          ["Mốc chốt (UTC)", s.cutoff.toISOString()],
+          ["Nguồn", filters.source ?? "Tất cả"],
+          ["Cơ hội", s.leads],
+          ["Đã chuyển đổi", s.converted],
+          ["Tỷ lệ", s.conversion ?? "N/A"],
+          ["Đã lắp đặt", s.installed],
+          ["Hoàn thành hẹn", s.done],
+          ["Lượt ghé", s.visits],
+          ["Đã gặp", s.reached],
+          ["Bài đăng", s.published],
+        ],
+      ),
+      reportSheet(
+        "Leads",
+        ["Nguồn", "Cơ hội", "Chuyển đổi"],
+        s.sources
+          .filter((p) => !filters.source || p.source === filters.source)
+          .map((p) => [p.source, p.total, p.converted]),
+      ),
+      reportSheet(
+        "Field visits",
+        ["Ngày hoặc khu", "Lượt ghé"],
+        [
+          ...s.days.map((p) => [p.date, p.visits]),
+          ...s.areas.map((p) => [p.name, p.visits]),
+        ],
+      ),
+      reportSheet(
+        "Publications",
+        ["Từ ngày", "Đến ngày", "Đã xác nhận"],
+        [[s.from, s.to, s.published]],
+      ),
+      reportSheet(
+        "Commission",
+        [
+          "Trạng thái",
+          "Số khoản",
+          "Gốc (VND)",
+          "Điều chỉnh (VND)",
+          "Thành tiền (VND)",
+        ],
+        s.commissions.map((p) => [
+          p.status,
+          p.count,
+          p.amount,
+          p.adjustment,
+          p.status === "VOID" ? 0 : p.amount + p.adjustment,
+        ]),
+      ),
+    ]).toBuffer();
+    await this.db.client.auditEvent.create({
+      data: {
+        actorId: r.actor.id,
+        requestId: r.requestId,
+        action: "REPORT_EXPORT",
+        outcome: "OK",
+      },
+    });
+    return new StreamableFile(book, {
+      type: workbookType,
+      disposition: 'attachment; filename="bao-cao.xlsx"',
+    });
+  }
   @Get("summary")
   async summary(@Req() r: Context, @Query() q: ReportFilters) {
     const { from, to, start, cutoff } = period(q);
@@ -66,7 +197,17 @@ export class ReportsController {
         deletedAt: null,
         ...(q.source ? { sourceType: q.source } : {}),
       };
-    const [field, areas, cohort, installed, done, published, meetings] =
+    const commissionGroups = this.db.client.commissionEntry.groupBy({
+      by: ["status"],
+      where: {
+        ownerId,
+        earnedAt: span,
+        ...(q.source ? { sale: { lead: { sourceType: q.source } } } : {}),
+      },
+      _count: { _all: true },
+      _sum: { amountVnd: true, adjustmentVnd: true },
+    });
+    const [field, areas, cohort, installed, done, published, meetings, fees] =
       await this.db.client.$transaction(
         [
           this.db.client.fieldVisit.findMany({
@@ -150,6 +291,7 @@ export class ReportsController {
               lead: { select: { contactId: true } },
             },
           }),
+          commissionGroups,
         ],
         { isolationLevel: "RepeatableRead" },
       );
@@ -185,6 +327,12 @@ export class ReportsController {
       from,
       to,
       cutoff,
+      commissions: fees.map((p) => ({
+        status: p.status,
+        count: p._count._all,
+        amount: p._sum.amountVnd ?? 0,
+        adjustment: p._sum.adjustmentVnd ?? 0,
+      })),
       leads: cohort.length,
       visits: field.length + meetings.length,
       reached: reached.size,

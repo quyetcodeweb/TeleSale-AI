@@ -69,7 +69,7 @@ function sql(profile, input) {
     .trim();
 }
 const checks =
-  "SELECT (SELECT count(*) FROM contacts),(SELECT count(*) FROM leads),(SELECT count(*) FROM consent_events),(SELECT count(*) FROM field_visits),(SELECT count(*) FROM audit_events),(SELECT count(*) FROM media_assets),(SELECT count(*) FROM owner_settings WHERE NOT live_mode AND NOT publishing_enabled);";
+  "SELECT (SELECT count(*) FROM contacts),(SELECT count(*) FROM leads),(SELECT count(*) FROM consent_events),(SELECT count(*) FROM field_visits),(SELECT count(*) FROM audit_events),(SELECT count(*) FROM media_assets),(SELECT count(*) FROM tracking_links),(SELECT count(*) FROM public_submissions),(SELECT count(*) FROM referral_links),(SELECT count(*) FROM kpi_targets),(SELECT count(*) FROM commission_rules),(SELECT count(*) FROM commission_entries),(SELECT count(*) FROM owner_settings WHERE NOT live_mode AND NOT publishing_enabled);";
 assert.equal(
   sql("test", "SELECT count(*) FROM users WHERE login_name='fixture'"),
   "1",
@@ -121,7 +121,7 @@ const base = "apps/api/prisma/migrations";
 const versions = readdirSync(base)
   .filter((name) => /^\d+_/.test(name))
   .sort();
-assert.equal(versions.length, 8);
+assert.equal(versions.length, 9);
 const ddl = versions
   .slice(1)
   .map((name) => {
@@ -147,10 +147,10 @@ const copies = [
   ),
 ];
 const tables = copies.filter((m) => m[1] !== "_prisma_migrations");
-assert.equal(new Set(tables.map((m) => m[1])).size, 32);
+assert.equal(new Set(tables.map((m) => m[1])).size, 38);
 // Full archives restore FKs after data. The drill deliberately keeps FKs on.
 const order =
-  "users sessions owner_settings audit_events territories households field_visits sync_operations change_journal contacts consent_events leads lead_stage_events interactions follow_ups products offers knowledge_items sales_results social_accounts social_groups campaigns media_assets posts post_versions post_media publications approvals publish_attempts ai_runs manual_controls inbox_tasks".split(
+  "users sessions owner_settings audit_events territories households field_visits sync_operations change_journal contacts consent_events campaigns tracking_links referral_links leads public_submissions kpi_targets lead_stage_events interactions follow_ups products offers knowledge_items sales_results commission_rules commission_entries social_accounts social_groups media_assets posts post_versions post_media publications approvals publish_attempts ai_runs manual_controls inbox_tasks".split(
     " ",
   );
 assert.ok(tables.every((m) => order.includes(m[1])));
@@ -174,6 +174,6 @@ const result = sql(
 );
 assert.ok(result.replaceAll("\r", "").endsWith(before + "\nt"));
 console.log(
-  "PASS DPAPI, 32 application tables, counts matched, rollback verified",
+  "PASS DPAPI, 38 application tables, counts matched, rollback verified",
   path,
 );

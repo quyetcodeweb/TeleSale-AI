@@ -9,8 +9,9 @@ const hash = (input: string | Buffer) =>
 export function serveWeb(app: NestExpressApplication) {
   const dir = resolve("../web/out");
   const html = readFileSync(join(dir, "index.html"), "utf8");
+  const landing = readFileSync(join(dir, "tu-van/index.html"), "utf8");
   const scripts = Array.from(
-    html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi),
+    (html + landing).matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi),
     (m) => m[1],
   ).filter(Boolean);
   const hashes = scripts.map((script) => "'sha256-" + hash(script!) + "'");
@@ -54,11 +55,18 @@ export function serveWeb(app: NestExpressApplication) {
   );
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (!["HEAD", "GET"].includes(req.method)) return next();
-    if (req.path === "/" || req.path === "/index.html") {
+    if (
+      req.path === "/" ||
+      req.path === "/index.html" ||
+      req.path === "/tu-van" ||
+      req.path === "/tu-van/"
+    ) {
       res.setHeader("Content-Security-Policy", policy);
       res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
       res.setHeader("Cache-Control", "no-cache");
-      return res.type("html").send(html);
+      return res
+        .type("html")
+        .send(req.path.startsWith("/tu-van") ? landing : html);
     }
     if (req.path === "/sw.js") {
       res

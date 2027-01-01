@@ -276,6 +276,214 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/landing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LandingController_landing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LandingController_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tracking-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CaptureController_links"];
+        put?: never;
+        post: operations["CaptureController_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/referral-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CaptureController_referrals"];
+        put?: never;
+        post: operations["CaptureController_refer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/referral-links/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CaptureController_referral"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tracking-links/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CaptureController_toggle"];
+        trace?: never;
+    };
+    "/api/v1/tracking-links/{id}/qr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CaptureController_qr"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CaptureController_pending"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/submissions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CaptureController_review"];
+        trace?: never;
+    };
+    "/api/v1/kpi-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RewardsController_targets"];
+        put?: never;
+        post: operations["RewardsController_target"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/commission-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RewardsController_rules"];
+        put?: never;
+        post: operations["RewardsController_rule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/commissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RewardsController_entries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/commissions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["RewardsController_reconcile"];
+        trace?: never;
+    };
     "/api/v1/imagery/{grid}": {
         parameters: {
             query?: never;
@@ -482,6 +690,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["CatalogController_editArticle"];
+        trace?: never;
+    };
+    "/api/v1/reports/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReportsController_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/reports/summary": {
@@ -1123,7 +1347,7 @@ export interface components {
         AuditRow: {
             id: string;
             /** @enum {string} */
-            action: "LOGIN" | "LOGOUT" | "REVOKE_ALL" | "REVOKE_OTHERS" | "SETTINGS" | "DISABLE_PUBLISHING" | "CONSENT_GRANTED" | "CONSENT_WITHDRAWN" | "CONTACT_GRANTED" | "CONTACT_EXPORT" | "CONTACT_ERASE" | "CONTACT_EXPIRE" | "PUBLICATION_APPROVE" | "PUBLICATION_REVOKE" | "PUBLICATION_CONFIRM";
+            action: "LOGIN" | "LOGOUT" | "REVOKE_ALL" | "REVOKE_OTHERS" | "SETTINGS" | "DISABLE_PUBLISHING" | "CONSENT_GRANTED" | "CONSENT_WITHDRAWN" | "CONTACT_GRANTED" | "CONTACT_EXPORT" | "REPORT_EXPORT" | "SUBMISSION_ACCEPT" | "SUBMISSION_LINK" | "SUBMISSION_REJECT" | "COMMISSION_CONFIRMED" | "COMMISSION_PAID" | "COMMISSION_VOID" | "CONTACT_ERASE" | "CONTACT_EXPIRE" | "PUBLICATION_APPROVE" | "PUBLICATION_REVOKE" | "PUBLICATION_CONFIRM";
             /** Format: date-time */
             occurredAt: string;
         };
@@ -1226,6 +1450,60 @@ export interface components {
         Version: {
             baseVersion: number;
         };
+        Submit: {
+            src: string;
+            requestKey: string;
+            name: string;
+            phone: string;
+            /** @enum {string} */
+            service: "INTERNET" | "TV" | "CAMERA";
+            /** @enum {string} */
+            region: "NORTH" | "CENTRAL" | "SOUTH";
+            consent: boolean;
+            noticeVersion: string;
+            website: string;
+        };
+        LinkInput: {
+            campaignId?: string;
+            /** @enum {string} */
+            channel: "LANDING" | "FIELD" | "SOCIAL";
+        };
+        ReferralInput: {
+            campaignId?: string;
+            label: string;
+        };
+        Toggle: {
+            baseVersion: number;
+            active: boolean;
+        };
+        Review: {
+            baseVersion: number;
+            expectedVersionHash: string;
+            expectedApprovalDigest: string;
+            expiresAt: string;
+        };
+        Target: {
+            month: string;
+            /** @enum {string} */
+            metric: "LEADS" | "INSTALLED" | "VISITS" | "PUBLISHED";
+            targetValue: number;
+            baseVersion: number;
+        };
+        Rule: {
+            productId: string;
+            effectiveFrom: string;
+            effectiveTo: string;
+            fixedAmountVnd: number;
+            /** @enum {string} */
+            qualifyingStatus: "REGISTERED" | "INSTALLED";
+        };
+        Change: {
+            baseVersion: number;
+            /** @enum {string} */
+            status: "CONFIRMED" | "PAID" | "VOID";
+            adjustmentVnd?: number;
+            reason?: string;
+        };
         CreateLead: {
             /** @enum {string} */
             serviceInterest: "INTERNET" | "TV" | "CAMERA";
@@ -1234,7 +1512,7 @@ export interface components {
             fieldVisitId?: string;
             contactId: string;
             /** @enum {string} */
-            sourceType: "FIELD" | "REFERRAL" | "SOCIAL" | "UNKNOWN";
+            sourceType: "LANDING" | "FIELD" | "REFERRAL" | "SOCIAL" | "UNKNOWN";
         };
         EditLead: {
             /** @enum {string} */
@@ -1325,6 +1603,21 @@ export interface components {
             classification: "INTERNAL" | "PUBLIC_APPROVED";
             validUntil: string;
             baseVersion: number;
+        };
+        ExportFilters: {
+            from?: string;
+            to?: string;
+            /**
+             * @description Nguồn đầu tiên của cơ hội, áp dụng cho CRM
+             * @enum {string}
+             */
+            source?: "LANDING" | "FIELD" | "REFERRAL" | "SOCIAL" | "UNKNOWN";
+            /**
+             * Format: uuid
+             * @description Khu vực khảo sát
+             */
+            territoryId?: string;
+            includeContactDetails: boolean;
         };
         Area: {
             name: string;
@@ -1471,12 +1764,6 @@ export interface components {
             groupId?: string;
             plannedAt?: string;
             baseVersion: number;
-        };
-        Review: {
-            baseVersion: number;
-            expectedVersionHash: string;
-            expectedApprovalDigest: string;
-            expiresAt: string;
         };
         Handoff: {
             baseVersion: number;
@@ -1972,6 +2259,345 @@ export interface operations {
             };
         };
     };
+    LandingController_landing: {
+        parameters: {
+            query: {
+                src: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LandingController_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Submit"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CaptureController_links: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CaptureController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CaptureController_referrals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CaptureController_refer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferralInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CaptureController_referral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CaptureController_toggle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Toggle"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CaptureController_qr: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                };
+            };
+        };
+    };
+    CaptureController_pending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CaptureController_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Review"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RewardsController_targets: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RewardsController_target: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Target"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RewardsController_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RewardsController_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Rule"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RewardsController_entries: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RewardsController_reconcile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Change"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ImageryController_image: {
         parameters: {
             query?: never;
@@ -2000,7 +2626,7 @@ export interface operations {
                 limit?: Record<string, never>;
                 contactId?: string;
                 stage?: "NEW" | "CONTACTED" | "CONSULTING" | "PENDING_DECISION" | "REGISTERED" | "INSTALLED" | "AFTER_SALES" | "LOST" | "CANCELLED";
-                sourceType?: "FIELD" | "REFERRAL" | "SOCIAL" | "UNKNOWN";
+                sourceType?: "LANDING" | "FIELD" | "REFERRAL" | "SOCIAL" | "UNKNOWN";
             };
             header?: never;
             path?: never;
@@ -2431,13 +3057,36 @@ export interface operations {
             };
         };
     };
+    ReportsController_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportFilters"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
     ReportsController_summary: {
         parameters: {
             query?: {
                 from?: string;
                 to?: string;
                 /** @description Nguồn đầu tiên của cơ hội, áp dụng cho CRM */
-                source?: "FIELD" | "REFERRAL" | "SOCIAL" | "UNKNOWN";
+                source?: "LANDING" | "FIELD" | "REFERRAL" | "SOCIAL" | "UNKNOWN";
                 /** @description Khu vực khảo sát */
                 territoryId?: string;
             };

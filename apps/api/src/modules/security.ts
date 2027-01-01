@@ -49,6 +49,7 @@ export class SecurityGuard implements CanActivate {
   private windowStart = Date.now();
   private count = 0;
   private logins = 0;
+  private submissions = 0;
   async canActivate(ctx: ExecutionContext) {
     const req = ctx.switchToHttp().getRequest<Context>();
     const cookies = parse(req.headers.cookie ?? "");
@@ -56,6 +57,7 @@ export class SecurityGuard implements CanActivate {
       this.windowStart = Date.now();
       this.count = 0;
       this.logins = 0;
+      this.submissions = 0;
     }
     if (++this.count > 240) throw new HttpException("rate", 429);
     if (!this.reflector.get<boolean>("public", ctx.getHandler())) {
@@ -104,7 +106,13 @@ export class SecurityGuard implements CanActivate {
         cookies[CSRF] !== req.headers["x-csrf-token"]
       )
         throw new ForbiddenException();
-      if (!req.actor && ++this.logins > 5) throw new HttpException("rate", 429);
+      if (!req.actor) {
+        const limited =
+          ctx.getHandler().name === "submit"
+            ? ++this.submissions > 6
+            : ++this.logins > 5;
+        if (limited) throw new HttpException("rate", 429);
+      }
     }
     if (req.crm) await this.policy.expire(req.actor.id, req.requestId);
     return true;

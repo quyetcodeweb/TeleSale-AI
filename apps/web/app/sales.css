@@ -155,7 +155,7 @@
   font-weight: 730;
   min-width: 0;
 }
-.sales-form input:not([type="checkbox"]),
+.sales-form input:not([type="checkbox"], [type="radio"]),
 .sales-form select {
   box-sizing: border-box;
   appearance: auto;

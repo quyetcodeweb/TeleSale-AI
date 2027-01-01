@@ -25,4 +25,8 @@ GRANT USAGE ON SEQUENCE change_journal_seq_seq TO ts_app;
 GRANT SELECT, INSERT, UPDATE ON social_accounts, social_groups, campaigns, media_assets, posts, publications, manual_controls, inbox_tasks TO ts_app;
 GRANT SELECT, INSERT ON post_versions, post_media, publish_attempts, ai_runs TO ts_app;
 GRANT SELECT, INSERT, UPDATE (revoked_at, revocation_reason) ON approvals TO ts_app;
+-- Public intake stays disabled on Render. Only the reporting tables need access.
+GRANT SELECT, INSERT, UPDATE ON kpi_targets TO ts_app;
+GRANT SELECT, INSERT ON commission_rules TO ts_app;
+GRANT SELECT, INSERT, UPDATE (earned_at, status, adjustment_vnd, reason, version, confirmed_at, paid_at) ON commission_entries TO ts_app;
 COMMIT;

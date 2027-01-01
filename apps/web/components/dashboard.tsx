@@ -52,9 +52,7 @@ const nav = [
   { title: "Landing / QR", icon: QrCode },
   { title: "Cài đặt", icon: Settings },
 ];
-const details: Record<string, string> = {
-  "Landing / QR": "Trang tư vấn và QR theo chiến dịch sẽ có ở M6.",
-};
+import { Capture } from "./sales/capture";
 export function Dashboard({ fieldTrial }: { fieldTrial: boolean }) {
   const client = useQueryClient();
   const [screen, show] = useState(() =>
@@ -68,6 +66,7 @@ export function Dashboard({ fieldTrial }: { fieldTrial: boolean }) {
         "Khách hàng",
         "Kho kiến thức",
         "KPI",
+        "Landing / QR",
         "Bản đồ",
         "Marketing",
         "Hộp thư",
@@ -155,13 +154,17 @@ export function Dashboard({ fieldTrial }: { fieldTrial: boolean }) {
       target: "Marketing",
     },
   ];
+  const menu =
+    data?.privateCrm === false
+      ? nav
+      : nav.filter((item) => item.title !== "Landing / QR");
   const navItem = ({ title, icon: Icon }: (typeof nav)[number]) => (
     <button
       key={title}
       aria-current={
         title === screen ||
         (title === "Thêm" &&
-          ["Kho kiến thức", "KPI", "Hộp thư"].includes(screen))
+          ["Kho kiến thức", "KPI", "Hộp thư", "Landing / QR"].includes(screen))
           ? "page"
           : undefined
       }
@@ -188,7 +191,7 @@ export function Dashboard({ fieldTrial }: { fieldTrial: boolean }) {
       <aside className="rail glass">
         <Brand />
         <nav aria-label="Menu chính">
-          {nav.filter((item) => item.title !== "Thêm").map(navItem)}
+          {menu.filter((item) => item.title !== "Thêm").map(navItem)}
         </nav>
         {exit}
       </aside>
@@ -249,6 +252,8 @@ export function Dashboard({ fieldTrial }: { fieldTrial: boolean }) {
           <Inbox />
         ) : screen === "Kho kiến thức" ? (
           <Catalog />
+        ) : screen === "Landing / QR" ? (
+          <Capture open={(id) => navigate("Khách hàng", "lead/" + id)} />
         ) : screen === "KPI" ? (
           <Report privateCrm={!!data?.privateCrm} />
         ) : error ? (
@@ -470,12 +475,12 @@ export function Dashboard({ fieldTrial }: { fieldTrial: boolean }) {
             </>
           ) : sheet === "Thêm" ? (
             <nav className="more">
-              {nav.slice(5).map(navItem)}
+              {menu.slice(5).map(navItem)}
               {exit}
             </nav>
           ) : (
             <>
-              <p>{details[sheet]}</p>
+              <p>Không tìm thấy mục này.</p>
               <Button variant="soft" onClick={() => setSheet("")}>
                 Trở lại Hôm nay
               </Button>

@@ -1,4 +1,5 @@
-param([switch]$Iphone)
+param([switch]$Iphone, [switch]$M6)
+if ($Iphone -and $M6) { throw 'M6 preview is loopback only.' }
 $ErrorActionPreference = 'Stop'
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
@@ -21,6 +22,8 @@ try {
     if ($Iphone) {
         & .\scripts\wifi.ps1
         node scripts/local.mjs dev iphone
+    } elseif ($M6) {
+        node scripts/local.mjs dev preview
     } else {
         node scripts/local.mjs dev start
     }

@@ -32,6 +32,7 @@ import {
   LeadSource,
   ServiceKind,
 } from "../../generated/prisma/client.js";
+import { estimate, cancelEstimate } from "../rewards.js";
 import { Database } from "../../db.js";
 import type { Context } from "../security.js";
 import {
@@ -323,21 +324,26 @@ export class LeadsController {
             registeredAt: now,
             installedAt: null,
           };
-          await tx.salesResult.upsert({
+          if (sale && sale.status !== "CANCELLED")
+            await cancelEstimate(tx, ownerId, sale.id);
+          const registered = await tx.salesResult.upsert({
             where: { ownerId_leadId: { ownerId, leadId: id } },
             create: { ...snapshot, ownerId, leadId: id },
             update: { ...snapshot, version: bump },
           });
+          await estimate(tx, registered);
         } else if (stage === "INSTALLED") {
           if (!sale || sale.status !== "REGISTERED")
             throw new ConflictException();
-          await tx.salesResult.update({
+          const installed = await tx.salesResult.update({
             where: { id: sale.id, ownerId },
             data: { status: "INSTALLED", installedAt: now, version: bump },
           });
+          await estimate(tx, installed);
         } else if (stage === "AFTER_SALES") {
           if (sale?.status !== "INSTALLED") throw new ConflictException();
         } else if (sale && sale.status !== "CANCELLED") {
+          await cancelEstimate(tx, ownerId, sale.id);
           await tx.salesResult.update({
             where: { id: sale.id, ownerId },
             data: { status: "CANCELLED", version: bump },

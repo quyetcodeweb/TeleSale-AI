@@ -16,6 +16,7 @@ export const services = {
 export const sources = {
   FIELD: "Thị trường",
   REFERRAL: "Giới thiệu",
+  LANDING: "Trang tư vấn",
   SOCIAL: "Mạng xã hội",
   UNKNOWN: "Chưa rõ",
 };
@@ -119,7 +120,7 @@ const stage = z.enum([
 const lead = entity.extend({
   contact,
   serviceInterest: kind,
-  sourceType: z.enum(["FIELD", "REFERRAL", "SOCIAL", "UNKNOWN"]),
+  sourceType: z.enum(["FIELD", "REFERRAL", "SOCIAL", "UNKNOWN", "LANDING"]),
   urgent: z.boolean(),
   requested: z.boolean(),
   stage,
@@ -187,7 +188,7 @@ const report = z.object({
   cutoff: z.string(),
   sources: z.array(
     z.object({
-      source: z.enum(["FIELD", "REFERRAL", "SOCIAL", "UNKNOWN"]),
+      source: z.enum(["FIELD", "REFERRAL", "SOCIAL", "UNKNOWN", "LANDING"]),
       total: z.number(),
       converted: z.number(),
     }),

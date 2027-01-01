@@ -11,6 +11,7 @@ const commands = {
   grant: ["grant", true, false],
   owner: ["owner", true, false],
   start: ["start", false, true],
+  preview: ["start", false, true],
   iphone: ["start", false, true],
   contracts: ["contracts", false, true],
   integration: ["integration", true, true],
@@ -25,6 +26,8 @@ const env = { ...process.env };
 delete env.MIGRATION_URL;
 delete env.DATABASE_URL;
 delete env.WIFI_PREVIEW;
+delete env.LOCAL_CAPTURE_TRIAL;
+if (task === "preview" && profile === "dev") env.LOCAL_CAPTURE_TRIAL = "true";
 function checked(url) {
   const db = new URL(url);
   if (

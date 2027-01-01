@@ -6,6 +6,7 @@ import "./globals.css";
 import "./field.css";
 import "./atlas.css";
 import "./marketing.css";
+import "./capture.css";
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,

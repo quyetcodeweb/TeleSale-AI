@@ -145,6 +145,89 @@ for (const engine of [chromium, webkit]) {
       };
       const code = String(Math.floor(100000 + Math.random() * 899999));
       await expect(page.locator(".sample")).toHaveText("Dữ liệu mẫu");
+      if (process.argv.includes("--m6")) {
+        await click("Thêm");
+        await click("Landing / QR");
+        await click("Tạo mã QR");
+        await click("Tạo liên kết");
+        await expect
+          .poll(() =>
+            page.locator(".qr-view img").evaluate((el) => el.naturalWidth),
+          )
+          .toBeGreaterThan(0);
+        const url = await page
+          .getByText("Mở trang tư vấn")
+          .getAttribute("href");
+        assert.equal(new URL(url).origin, origin);
+        await snap("m6-qr");
+        const visitor = await browser.newContext({
+          ignoreHTTPSErrors: true,
+          serviceWorkers: "block",
+          viewport: { width: 375, height: 812 },
+        });
+        await visitor.route("**/*", (route) => {
+          if (new URL(route.request().url()).origin === origin)
+            return route.continue();
+          errors.push("external landing request");
+          return route.abort();
+        });
+        const landing = await visitor.newPage();
+        landing.setDefaultTimeout(7000);
+        await landing.goto(url);
+        await landing.locator("[name=name]").fill("Khách mẫu " + code);
+        await landing.locator("[name=phone]").fill("0000" + code);
+        await landing.locator("[name=region]").selectOption("NORTH");
+        await landing.locator("[name=consent]").check();
+        await landing.screenshot({
+          path: "test-results/" + engine.name() + "-m6-landing.png",
+          fullPage: true,
+        });
+        assert.ok(
+          await landing.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        );
+        await landing.getByText("Gửi yêu cầu").click();
+        await expect(landing.getByText("Đã nhận yêu cầu")).toBeVisible();
+        await visitor.close();
+        await click("Đóng");
+        await click("Cập nhật yêu cầu");
+        await page.getByText(/Chờ duyệt ·/).click();
+        const row = page
+          .locator("section.summary")
+          .filter({ hasText: "0000" + code });
+        const reviewed = page.waitForResponse(
+          (res) =>
+            res.url().includes("/submissions/") &&
+            res.request().method() === "PATCH",
+          { timeout: 9000 },
+        );
+        await row.getByText("Nhận tư vấn").click();
+        assert.equal((await reviewed).status(), 200);
+        await page.goto(origin);
+        await click("Thêm");
+        await click("KPI");
+        const download = page.waitForEvent("download");
+        await click("Xuất báo cáo Excel");
+        assert.equal(
+          readFileSync(await (await download).path())
+            .subarray(0, 2)
+            .toString(),
+          "PK",
+        );
+        await click("Mục tiêu & hoa hồng");
+        await page.locator(".m6-targets button").first().click();
+        await page.locator("input[name=target]").fill("49");
+        await save();
+        await expect(page.locator(".m6-targets")).toContainText("49");
+        await snap("m6-targets");
+        assert.deepEqual(errors, []);
+        console.log(
+          engine.name(),
+          "PASS M6 QR, consent, review, Excel and targets",
+        );
+        continue;
+      }
       // Isolate the mock from the installed PWA so WebKit routes the API calls.
       // No private contact is submitted and no server flag is changed.
       const isolated = await browser.newContext({

@@ -725,6 +725,471 @@
         ]
       }
     },
+    "/api/v1/public/landing": {
+      "get": {
+        "operationId": "LandingController_landing",
+        "parameters": [
+          {
+            "name": "src",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Landing"
+        ]
+      }
+    },
+    "/api/v1/public/leads": {
+      "post": {
+        "operationId": "LandingController_submit",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Submit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Landing"
+        ]
+      }
+    },
+    "/api/v1/tracking-links": {
+      "post": {
+        "operationId": "CaptureController_add",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Capture"
+        ]
+      },
+      "get": {
+        "operationId": "CaptureController_links",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Capture"
+        ]
+      }
+    },
+    "/api/v1/referral-links": {
+      "post": {
+        "operationId": "CaptureController_refer",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferralInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Capture"
+        ]
+      },
+      "get": {
+        "operationId": "CaptureController_referrals",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Capture"
+        ]
+      }
+    },
+    "/api/v1/referral-links/{id}": {
+      "get": {
+        "operationId": "CaptureController_referral",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Capture"
+        ]
+      }
+    },
+    "/api/v1/tracking-links/{id}": {
+      "patch": {
+        "operationId": "CaptureController_toggle",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Toggle"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Capture"
+        ]
+      }
+    },
+    "/api/v1/tracking-links/{id}/qr": {
+      "get": {
+        "operationId": "CaptureController_qr",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Capture"
+        ]
+      }
+    },
+    "/api/v1/submissions": {
+      "get": {
+        "operationId": "CaptureController_pending",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Capture"
+        ]
+      }
+    },
+    "/api/v1/submissions/{id}": {
+      "patch": {
+        "operationId": "CaptureController_review",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Review"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Capture"
+        ]
+      }
+    },
+    "/api/v1/kpi-targets": {
+      "get": {
+        "operationId": "RewardsController_targets",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Rewards"
+        ]
+      },
+      "post": {
+        "operationId": "RewardsController_target",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Target"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Rewards"
+        ]
+      }
+    },
+    "/api/v1/commission-rules": {
+      "get": {
+        "operationId": "RewardsController_rules",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Rewards"
+        ]
+      },
+      "post": {
+        "operationId": "RewardsController_rule",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Rule"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Rewards"
+        ]
+      }
+    },
+    "/api/v1/commissions": {
+      "get": {
+        "operationId": "RewardsController_entries",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Rewards"
+        ]
+      }
+    },
+    "/api/v1/commissions/{id}": {
+      "patch": {
+        "operationId": "RewardsController_reconcile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Change"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Rewards"
+        ]
+      }
+    },
     "/api/v1/imagery/{grid}": {
       "get": {
         "operationId": "ImageryController_image",
@@ -815,6 +1280,7 @@
             "schema": {
               "type": "string",
               "enum": [
+                "LANDING",
                 "FIELD",
                 "REFERRAL",
                 "SOCIAL",
@@ -1517,6 +1983,43 @@
         ]
       }
     },
+    "/api/v1/reports/export": {
+      "post": {
+        "operationId": "ReportsController_export",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportFilters"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Reports"
+        ]
+      }
+    },
     "/api/v1/reports/summary": {
       "get": {
         "operationId": "ReportsController_summary",
@@ -1545,6 +2048,7 @@
             "schema": {
               "type": "string",
               "enum": [
+                "LANDING",
                 "FIELD",
                 "REFERRAL",
                 "SOCIAL",
@@ -3790,6 +4294,13 @@
               "CONSENT_WITHDRAWN",
               "CONTACT_GRANTED",
               "CONTACT_EXPORT",
+              "REPORT_EXPORT",
+              "SUBMISSION_ACCEPT",
+              "SUBMISSION_LINK",
+              "SUBMISSION_REJECT",
+              "COMMISSION_CONFIRMED",
+              "COMMISSION_PAID",
+              "COMMISSION_VOID",
               "CONTACT_ERASE",
               "CONTACT_EXPIRE",
               "PUBLICATION_APPROVE",
@@ -4166,6 +4677,216 @@
           "baseVersion"
         ]
       },
+      "Submit": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "type": "string"
+          },
+          "requestKey": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string",
+            "enum": [
+              "INTERNET",
+              "TV",
+              "CAMERA"
+            ]
+          },
+          "region": {
+            "type": "string",
+            "enum": [
+              "NORTH",
+              "CENTRAL",
+              "SOUTH"
+            ]
+          },
+          "consent": {
+            "type": "boolean"
+          },
+          "noticeVersion": {
+            "type": "string"
+          },
+          "website": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "src",
+          "requestKey",
+          "name",
+          "phone",
+          "service",
+          "region",
+          "consent",
+          "noticeVersion",
+          "website"
+        ]
+      },
+      "LinkInput": {
+        "type": "object",
+        "properties": {
+          "campaignId": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "LANDING",
+              "FIELD",
+              "SOCIAL"
+            ]
+          }
+        },
+        "required": [
+          "channel"
+        ]
+      },
+      "ReferralInput": {
+        "type": "object",
+        "properties": {
+          "campaignId": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label"
+        ]
+      },
+      "Toggle": {
+        "type": "object",
+        "properties": {
+          "baseVersion": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "baseVersion",
+          "active"
+        ]
+      },
+      "Review": {
+        "type": "object",
+        "properties": {
+          "baseVersion": {
+            "type": "number"
+          },
+          "expectedVersionHash": {
+            "type": "string"
+          },
+          "expectedApprovalDigest": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "baseVersion",
+          "expectedVersionHash",
+          "expectedApprovalDigest",
+          "expiresAt"
+        ]
+      },
+      "Target": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "metric": {
+            "type": "string",
+            "enum": [
+              "LEADS",
+              "INSTALLED",
+              "VISITS",
+              "PUBLISHED"
+            ]
+          },
+          "targetValue": {
+            "type": "number"
+          },
+          "baseVersion": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "month",
+          "metric",
+          "targetValue",
+          "baseVersion"
+        ]
+      },
+      "Rule": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "effectiveFrom": {
+            "type": "string"
+          },
+          "effectiveTo": {
+            "type": "string"
+          },
+          "fixedAmountVnd": {
+            "type": "number"
+          },
+          "qualifyingStatus": {
+            "type": "string",
+            "enum": [
+              "REGISTERED",
+              "INSTALLED"
+            ]
+          }
+        },
+        "required": [
+          "productId",
+          "effectiveFrom",
+          "effectiveTo",
+          "fixedAmountVnd",
+          "qualifyingStatus"
+        ]
+      },
+      "Change": {
+        "type": "object",
+        "properties": {
+          "baseVersion": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "CONFIRMED",
+              "PAID",
+              "VOID"
+            ]
+          },
+          "adjustmentVnd": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "baseVersion",
+          "status"
+        ]
+      },
       "CreateLead": {
         "type": "object",
         "properties": {
@@ -4192,6 +4913,7 @@
           "sourceType": {
             "type": "string",
             "enum": [
+              "LANDING",
               "FIELD",
               "REFERRAL",
               "SOCIAL",
@@ -4564,6 +5286,39 @@
           "classification",
           "validUntil",
           "baseVersion"
+        ]
+      },
+      "ExportFilters": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "LANDING",
+              "FIELD",
+              "REFERRAL",
+              "SOCIAL",
+              "UNKNOWN"
+            ],
+            "description": "Nguồn đầu tiên của cơ hội, áp dụng cho CRM"
+          },
+          "territoryId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Khu vực khảo sát"
+          },
+          "includeContactDetails": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "includeContactDetails"
         ]
       },
       "Area": {
@@ -5149,29 +5904,6 @@
         "required": [
           "accountId",
           "baseVersion"
-        ]
-      },
-      "Review": {
-        "type": "object",
-        "properties": {
-          "baseVersion": {
-            "type": "number"
-          },
-          "expectedVersionHash": {
-            "type": "string"
-          },
-          "expectedApprovalDigest": {
-            "type": "string"
-          },
-          "expiresAt": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "baseVersion",
-          "expectedVersionHash",
-          "expectedApprovalDigest",
-          "expiresAt"
         ]
       },
       "Handoff": {

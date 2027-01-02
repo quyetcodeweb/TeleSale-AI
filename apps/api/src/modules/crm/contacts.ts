@@ -78,6 +78,12 @@ class ConfirmExport {
 }
 class ContactFields extends Lookup {
   @ApiPropertyOptional({
+    description: "Private record keeping. Does not grant contact permission.",
+  })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsBoolean()
+  personalRecord?: boolean;
+  @ApiPropertyOptional({
     type: Object,
     nullable: true,
     description:
@@ -125,7 +131,7 @@ class ContactFields extends Lookup {
   tag!: string;
 }
 class NewContact extends ContactFields {
-  @ApiProperty() @Equals(true) consent!: boolean;
+  @ApiProperty() @IsBoolean() consent!: boolean;
 }
 class EditContact extends ContactFields {
   @ApiProperty() @IsInt() @Min(1) baseVersion!: number;
@@ -148,6 +154,7 @@ class Pin {
   @ApiProperty() lng!: number;
 }
 export class ContactView {
+  @ApiPropertyOptional() personalOnly?: boolean;
   @ApiPropertyOptional({ type: Object }) survey?: Survey;
   @ApiPropertyOptional({ type: Object }) location?: CustomerLocation;
   @ApiPropertyOptional() exportAllowed?: boolean;
@@ -187,12 +194,14 @@ export async function usable(tx: Tx, ownerId: string, id: string) {
   return contact;
 }
 const privateSelect = {
+  _count: { select: { consents: true } },
   ...publicContact,
   identityBox: true,
   retireAt: true,
 } as const;
 function view(r: Context, row: ContactViewBase, detail = false): ContactView {
-  const { identityBox, retireAt, ...base } = row;
+  const { identityBox, retireAt, _count, ...base } = row;
+  const personalOnly = row.doNotContact && _count.consents === 0;
   if (!retireAt && !identityBox && !r.crm) return base;
   if (!r.crm || !identityBox || (retireAt && retireAt <= new Date()))
     throw new ForbiddenException();
@@ -202,15 +211,20 @@ function view(r: Context, row: ContactViewBase, detail = false): ContactView {
   );
   return {
     ...base,
-    ...(!row.doNotContact && detail
+    personalOnly,
+    ...((!row.doNotContact || personalOnly) && detail
       ? { location, survey, exportAllowed: exportAllowed === true }
       : {}),
     name,
-    phone: detail && !row.doNotContact ? phone : "•••• " + phone.slice(-4),
+    phone:
+      detail && (!row.doNotContact || personalOnly)
+        ? phone
+        : "•••• " + phone.slice(-4),
     ...(retireAt ? { retireAt: retireAt.toISOString() } : {}),
   };
 }
 type ContactViewBase = Omit<ContactView, "retireAt"> & {
+  _count: { consents: number };
   identityBox: unknown;
   retireAt: Date | null;
 };
@@ -244,17 +258,25 @@ function prepare(
     const scope = { ownerId: r.actor.id, contactId: id };
     const prev = existing ? r.crm.vault.decrypt(scope, existing) : undefined;
     const parsed = surveySchema.safeParse(dto.survey);
-    if (dto.survey != null && (!parsed.success || !dto.surveyConsent))
+    if (
+      dto.survey != null &&
+      (!parsed.success || (!dto.surveyConsent && !dto.personalRecord))
+    )
       throw new BadRequestException();
     const survey = dto.survey === undefined ? prev?.survey : parsed.data;
     const result = locationSchema.safeParse(dto.location);
-    if (dto.location != null && (!result.success || !dto.locationConsent))
+    if (
+      dto.location != null &&
+      (!result.success || (!dto.locationConsent && !dto.personalRecord))
+    )
       throw new BadRequestException();
     const location = dto.location === undefined ? prev?.location : result.data;
     const locationConsentAt = location
       ? dto.location === undefined
         ? prev?.locationConsentAt
-        : new Date().toISOString()
+        : dto.locationConsent
+          ? new Date().toISOString()
+          : undefined
       : undefined;
     return {
       fixtureName: "CRM-" + id.slice(0, 8),
@@ -270,7 +292,9 @@ function prepare(
           surveyConsentAt: survey
             ? dto.survey === undefined
               ? prev?.surveyConsentAt
-              : new Date().toISOString()
+              : dto.surveyConsent
+                ? new Date().toISOString()
+                : undefined
             : undefined,
           exportAllowed: dto.exportAllowed ?? prev?.exportAllowed ?? false,
         },
@@ -278,6 +302,7 @@ function prepare(
     };
   }
   if (
+    dto.personalRecord !== undefined ||
     dto.survey !== undefined ||
     dto.surveyConsent !== undefined ||
     dto.location !== undefined ||
@@ -328,11 +353,16 @@ export class ContactsController {
     if (!access) throw new ForbiddenException();
     const ownerId = r.actor.id;
     const rows = await this.db.client.contact.findMany({
-      where: { ownerId, deletedAt: null, doNotContact: false, ...mode(r) },
-      select: { id: true, fixtureName: true, identityBox: true },
+      where: {
+        ownerId,
+        deletedAt: null,
+        ...mode(r),
+        AND: { OR: [{ doNotContact: false }, { consents: { none: {} } }] },
+      },
+      select: { id: true, identityBox: true },
     });
     return rows.flatMap((row) => {
-      const { location, survey } = access.vault.decrypt(
+      const { name, location, survey } = access.vault.decrypt(
         { ownerId, contactId: row.id },
         row.identityBox,
       );
@@ -341,7 +371,7 @@ export class ContactsController {
         ? [
             {
               id: row.id,
-              label: row.fixtureName,
+              label: name,
               ...point,
               visitOn: survey?.visitOn,
               potential: survey?.potential,
@@ -438,39 +468,48 @@ export class ContactsController {
   @Post()
   @ApiCreatedResponse({ type: ContactView })
   create(@Req() r: Context, @Body() dto: NewContact) {
-    return transact(this.db, r, "CONTACT_GRANTED", async (tx, ownerId) => {
-      const id = randomUUID();
-      const fields = prepare(r, dto, id);
-      if (
-        await tx.contact.findFirst({
-          where: { ownerId, deletedAt: null, ...numberFilter(r, dto.phone) },
-        })
-      )
-        throw new ConflictException();
-      const row = await tx.contact.create({
-        data: {
-          ownerId,
-          id,
-          ...fields,
-          ...(r.crm?.days
-            ? { retireAt: new Date(Date.now() + r.crm.days * 86400000) }
-            : {}),
-          contactMethod: dto.contactMethod,
-          tag: dto.tag,
-        },
-        select: privateSelect,
-      });
-      await tx.consentEvent.create({
-        data: {
-          ownerId,
-          contactId: row.id,
-          channel: row.contactMethod,
-          action: "GRANTED",
-          ...(r.crm ? { noticeVersion: "CRM-v1" } : {}),
-        },
-      });
-      return view(r, row);
-    });
+    if (!dto.consent && (!r.crm || !dto.personalRecord || dto.exportAllowed))
+      throw new BadRequestException();
+    return transact(
+      this.db,
+      r,
+      dto.consent ? "CONTACT_GRANTED" : "CONTACT_SAVED",
+      async (tx, ownerId) => {
+        const id = randomUUID();
+        const fields = prepare(r, dto, id);
+        if (
+          await tx.contact.findFirst({
+            where: { ownerId, deletedAt: null, ...numberFilter(r, dto.phone) },
+          })
+        )
+          throw new ConflictException();
+        const row = await tx.contact.create({
+          data: {
+            ownerId,
+            id,
+            ...fields,
+            doNotContact: !dto.consent,
+            ...(r.crm?.days
+              ? { retireAt: new Date(Date.now() + r.crm.days * 86400000) }
+              : {}),
+            contactMethod: dto.contactMethod,
+            tag: dto.tag,
+          },
+          select: privateSelect,
+        });
+        if (dto.consent)
+          await tx.consentEvent.create({
+            data: {
+              ownerId,
+              contactId: row.id,
+              channel: row.contactMethod,
+              action: "GRANTED",
+              ...(r.crm ? { noticeVersion: "CRM-v1" } : {}),
+            },
+          });
+        return view(r, row);
+      },
+    );
   }
   @Patch(":id")
   @ApiOkResponse({ type: ContactView })
@@ -480,7 +519,22 @@ export class ContactsController {
     @Body() dto: EditContact,
   ) {
     return transact(this.db, r, "CONTACT_EDIT", async (tx, ownerId) => {
-      const row = check(await usable(tx, ownerId, id), dto);
+      const row = check(
+        await tx.contact.findFirst({
+          where: { ownerId, id, deletedAt: null, ...mode(r) },
+          select: privateSelect,
+        }),
+        dto,
+      );
+      if (row.doNotContact) {
+        if (
+          !r.crm ||
+          !dto.personalRecord ||
+          row._count.consents !== 0 ||
+          dto.exportAllowed
+        )
+          throw new ForbiddenException();
+      } else await usable(tx, ownerId, id);
       const fields = prepare(r, dto, id, row.identityBox);
       if (
         dto.contactMethod !== row.contactMethod ||

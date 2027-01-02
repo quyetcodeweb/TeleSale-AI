@@ -184,20 +184,25 @@ for (const engine of process.argv.includes("--webkit")
         await page.getByText("Nhập tọa độ thủ công").click();
         await page.getByPlaceholder("Vĩ độ, kinh độ").fill("16.3,106.2");
         await click("Đặt ghim");
-        await field("locate").check();
+        await expect(field("locate")).toHaveCount(0);
         await page.getByLabel("Khảo sát và kế hoạch ghé").check();
         await field("provider").selectOption("VNPT");
         await field("using-CAMERA").check();
         await field("potential").selectOption("YES");
         await field("visitOn").fill("2027-03-08");
-        await field("surveyConsent").check();
-        await field("consent").check();
+        await expect(field("consent")).not.toBeChecked();
         await save();
         await expect(button("Sửa hồ sơ")).toBeEnabled();
         await page.reload();
         await click("Bản đồ");
         await expect(page.locator(".atlas-list .sale-row")).toHaveCount(1);
-        await page.locator(".atlas-list .sale-row").click();
+        const search = page.getByLabel("Tìm ghim theo tên");
+        await search.fill("khong tim thay");
+        await expect(page.locator(".atlas-list .sale-row")).toHaveCount(0);
+        await search.fill("lien he kiem thu");
+        await expect(page.locator(".atlas-list .sale-row")).toHaveCount(1);
+        await click("Xem tất cả ghim đang lọc");
+        await click("Đến ghim");
         await click("Sửa kế hoạch");
         await expect(field("provider")).toHaveValue("VNPT");
         await expect(field("using-CAMERA")).toBeChecked();
@@ -206,6 +211,12 @@ for (const engine of process.argv.includes("--webkit")
         await expect(field("address")).toHaveValue("QA");
         await click("Đóng");
         await click("Hồ sơ");
+        await expect(
+          page.getByText(/Hồ sơ riêng · Chưa cho phép liên hệ/),
+        ).toBeVisible();
+        await click("Ghi nhận đồng ý mới");
+        await field("confirm").check();
+        await save();
         await click("Rút đồng ý");
         await field("confirm").check();
         await save();
@@ -435,11 +446,9 @@ for (const engine of process.argv.includes("--webkit")
       await expect(preview.getByText(/Vị trí máy · -33.123456/)).toBeVisible();
       await expect(preview.locator("[name=locate]")).toHaveCount(0);
       await preview.getByText("Dùng vị trí này làm ghim").click();
-      await expect(preview.locator("[name=locate]")).toHaveAttribute(
-        "required",
-        "",
-      );
-      await expect(preview.locator("[name=export]")).not.toBeChecked();
+      await expect(preview.locator("[name=locate]")).toHaveCount(0);
+      await expect(preview.locator("[name=consent]")).not.toBeChecked();
+      await expect(preview.locator("[name=export]")).toHaveCount(0);
       await preview.getByText("Bỏ ghim").click();
       await expect(preview.locator("[name=locate]")).toHaveCount(0);
       await preview.getByLabel("Đóng", { exact: true }).click();
@@ -601,10 +610,7 @@ for (const engine of process.argv.includes("--webkit")
       await preview.locator("[name=provider]").selectOption("VIETTEL");
       await preview.locator("[name=using-CAMERA]").check();
       await preview.locator("[name=potential]").selectOption("YES");
-      await expect(preview.locator("[name=surveyConsent]")).toHaveAttribute(
-        "required",
-        "",
-      );
+      await expect(preview.locator("[name=surveyConsent]")).toHaveCount(0);
       await preview.locator("[name=address]").fill("QA");
       await expect(preview.locator("[name=address]")).toHaveValue("QA");
       await preview.getByLabel("Đóng", { exact: true }).click();
@@ -683,6 +689,24 @@ for (const engine of process.argv.includes("--webkit")
       console.log(engine.name(), "PASS CRM status, slow load and mobile form");
       await click("Thêm");
       await click("Kho kiến thức");
+      await click("Nhập tệp");
+      const note = "Hướng dẫn khảo sát thử " + code;
+      await dialog
+        .locator("input[type=file]")
+        .setInputFiles({
+          name: "qa.md",
+          mimeType: "text/markdown",
+          buffer: Buffer.from(note + "\n\n" + note),
+        });
+      await expect(dialog.locator("textarea")).toHaveValue(
+        note + "\n\n" + note,
+      );
+      await save();
+      await expect(
+        page.getByText(/Đã lưu 1 mục · Bỏ qua 1 mục trùng/),
+      ).toBeVisible();
+      await page.getByLabel("Tìm trong kho kiến thức").fill(note);
+      await expect(page.getByText(note, { exact: true })).toHaveCount(1);
       await click("Thêm gói");
       await dialog.locator("[name=code]").fill("Dịch vụ QA " + code);
       await save();

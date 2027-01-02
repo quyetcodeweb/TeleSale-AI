@@ -95,6 +95,7 @@ export const contact = entity.extend({
   retireAt: z.string().optional(),
   contactMethod: z.enum(channelsKeys()),
   tag: z.enum(["HOME", "SHOP", "OFFICE"]),
+  personalOnly: z.boolean().optional(),
   doNotContact: z.boolean(),
 });
 function channelsKeys() {

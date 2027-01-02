@@ -253,6 +253,24 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
       .send({ ...input, sourceUrl })
       .expect(400);
   }
+  const imported = {
+    title: "SUPPORT",
+    notes: ["Hướng dẫn riêng " + randomUUID().replace(/\d/g, "x")],
+  };
+  await crm("knowledge/import")
+    .send({ ...imported, notes: ["<bad>"] })
+    .expect(400);
+  await crm("knowledge/import")
+    .send(imported)
+    .expect(201, { added: 1, skipped: 0 });
+  await crm("knowledge/import")
+    .send(imported)
+    .expect(201, { added: 0, skipped: 1 });
+  const importedRow = await admin.knowledgeItem.findFirstOrThrow({
+    where: { approvedExcerpt: imported.notes[0] },
+  });
+  assert.equal(importedRow.classification, "INTERNAL");
+  assert.equal(importedRow.verifiedAt, null);
   const { body: knowledge } = await crm("knowledge")
     .send({
       title: "INSTALLATION",
@@ -700,6 +718,36 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
         })
         .expect(400);
     }
+    const privateOnly = {
+      ...privateBody,
+      consent: false,
+      personalRecord: true,
+      location,
+      survey,
+    };
+    const { body: note } = await crm("contacts").send(privateOnly).expect(201);
+    assert.equal(note.personalOnly, true);
+    assert.equal(note.doNotContact, true);
+    assert.equal(
+      await admin.consentEvent.count({ where: { contactId: note.id } }),
+      0,
+    );
+    const notePath = "contacts/" + note.id;
+    assert.equal(
+      (await crm(notePath, "get")).body.location.address,
+      location.address,
+    );
+    await crm("contacts/export").send({ confirmed: true }).expect(409);
+    await crm(notePath, "patch")
+      .send({
+        ...privateBody,
+        consent: undefined,
+        personalRecord: true,
+        baseVersion: 1,
+        name: "Liên hệ riêng",
+      })
+      .expect(200);
+    await crm(notePath, "delete").send({ baseVersion: 2 }).expect(200);
     const { body: created } = await crm("contacts")
       .send({
         ...privateBody,
@@ -809,6 +857,15 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
     assert.equal((await crm(privatePath, "get")).body.survey, undefined);
     assert.equal((await crm("contacts/pins", "get")).body.length, 0);
     await crm("contacts/export").send({ confirmed: true }).expect(409);
+    await crm(privatePath, "patch")
+      .send({
+        ...privateBody,
+        consent: undefined,
+        personalRecord: true,
+        baseVersion: 3,
+        location,
+      })
+      .expect(403);
     await crm(privatePath, "delete").send({ baseVersion: 3 }).expect(200);
     assert.equal(
       (await admin.contact.findUniqueOrThrow({ where: { id: created.id } }))

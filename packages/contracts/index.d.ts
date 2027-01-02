@@ -676,6 +676,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/knowledge/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CatalogController_importNotes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/knowledge/{id}": {
         parameters: {
             query?: never;
@@ -1407,6 +1423,7 @@ export interface components {
             appointments: components["schemas"]["Appointment"][];
         };
         ContactView: {
+            personalOnly?: boolean;
             survey?: Record<string, never>;
             location?: Record<string, never>;
             exportAllowed?: boolean;
@@ -1441,6 +1458,8 @@ export interface components {
         NewContact: {
             /** @example 0000000001 */
             phone: string;
+            /** @description Private record keeping. Does not grant contact permission. */
+            personalRecord?: boolean;
             /** @description Current provider, services, potential, result and planned visit date (YYYY-MM-DD, Vietnam). Null clears the survey. */
             survey?: Record<string, never> | null;
             surveyConsent?: boolean;
@@ -1459,6 +1478,8 @@ export interface components {
         EditContact: {
             /** @example 0000000001 */
             phone: string;
+            /** @description Private record keeping. Does not grant contact permission. */
+            personalRecord?: boolean;
             /** @description Current provider, services, potential, result and planned visit date (YYYY-MM-DD, Vietnam). Null clears the survey. */
             survey?: Record<string, never> | null;
             surveyConsent?: boolean;
@@ -1616,6 +1637,10 @@ export interface components {
             regionScope: string;
             terms: string;
             baseVersion: number;
+        };
+        ImportNotes: {
+            notes: string[];
+            title: string;
         };
         KnowledgeInput: {
             verified: boolean;
@@ -3073,6 +3098,27 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["KnowledgeInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CatalogController_importNotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportNotes"];
             };
         };
         responses: {

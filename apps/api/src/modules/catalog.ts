@@ -12,6 +12,9 @@ import {
 import { ApiCookieAuth, ApiProperty } from "@nestjs/swagger";
 import {
   IsEnum,
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsOptional,
   IsIn,
   IsBoolean,
@@ -72,7 +75,23 @@ class OfferInput extends Verification {
 class EditOffer extends OfferInput {
   @ApiProperty() @IsInt() @Min(1) baseVersion!: number;
 }
-class KnowledgeInput extends Verification {
+class ImportNotes {
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @Length(3, 800, { each: true })
+  notes!: string[];
+  @ApiProperty() @IsIn(["INSTALLATION", "EQUIPMENT", "SUPPORT"]) title!: string;
+}
+class KnowledgeInput {
+  @ApiProperty() @IsBoolean() verified!: boolean;
+  @ApiProperty()
+  @IsString()
+  @Matches(/^(?:https:\/\/(?:www\.)?fpt\.vn\/[\p{L}\p{M}\p{N}_./%-]+)?$/u)
+  @Length(0, 360)
+  sourceUrl!: string;
   @ApiProperty() @IsString() @Length(3, 800) approvedExcerpt!: string;
   @ApiProperty() @IsIn(["INSTALLATION", "EQUIPMENT", "SUPPORT"]) title!: string;
   @ApiProperty({ enum: KnowledgeClass })
@@ -106,6 +125,7 @@ function article(d: KnowledgeInput) {
     d.approvedExcerpt.trim().length >= 3 &&
       !/[<>@]|\d{8,}/.test(d.approvedExcerpt),
   );
+  if (!d.sourceUrl) requireTrue(d.classification === "INTERNAL" && !d.verified);
   if (d.classification === "PUBLIC_APPROVED")
     requireTrue(d.verified && validUntil > new Date());
   return {
@@ -216,6 +236,39 @@ export class CatalogController {
     return this.db.client.knowledgeItem.findMany({
       ...page(q),
       where: { ownerId: r.actor.id, deletedAt: null },
+    });
+  }
+  @Post("knowledge/import")
+  importNotes(@Req() r: Context, @Body() dto: ImportNotes) {
+    const notes = Array.from(new Set(dto.notes.map((t) => t.trim())));
+    const until = new Date(Date.now() + 30 * 86400000).toISOString();
+    const items = notes.map((approvedExcerpt) =>
+      article({
+        approvedExcerpt,
+        title: dto.title,
+        classification: "INTERNAL",
+        sourceUrl: "",
+        verified: false,
+        validUntil: until,
+      }),
+    );
+    return transact(this.db, r, "KNOWLEDGE_IMPORT", async (tx, ownerId) => {
+      const existing = await tx.knowledgeItem.findMany({
+        where: {
+          ownerId,
+          deletedAt: null,
+          title: dto.title,
+          classification: "INTERNAL",
+          approvedExcerpt: { in: notes },
+        },
+        select: { approvedExcerpt: true },
+      });
+      const seen = new Set(existing.map((item) => item.approvedExcerpt));
+      const data = items
+        .filter((item) => !seen.has(item.approvedExcerpt))
+        .map((item) => ({ ...item, ownerId }));
+      if (data.length) await tx.knowledgeItem.createMany({ data });
+      return { added: data.length, skipped: dto.notes.length - data.length };
     });
   }
   @Post("knowledge")

@@ -3,7 +3,7 @@ import { bestPosition, coarse } from "@/lib/position";
 import { SatelliteSwitch } from "./satellite";
 import { codes, potential, visitResults } from "@/lib/sales";
 import type { Map as GLMap } from "maplibre-gl";
-import { LocateFixed, UserRoundPlus } from "lucide-react";
+import { LocateFixed, UserRoundPlus, Scan } from "lucide-react";
 import { z } from "zod";
 
 import { Button } from "../ui/button";
@@ -311,6 +311,43 @@ export function CustomerMap({
           className="field-canvas"
           aria-label="Bản đồ vị trí khách"
         />
+        {map && atlas && pins.length > 0 && (
+          <button
+            type="button"
+            className="atlas-fit"
+            aria-label="Xem tất cả ghim đang lọc"
+            title="Xem tất cả ghim đang lọc"
+            onClick={() => {
+              stopGPS.current();
+              locating(false);
+              clear?.();
+              fitted.current = true;
+              const first = pins[0]!;
+              const bounds: [number, number, number, number] = [
+                first.lng,
+                first.lat,
+                first.lng,
+                first.lat,
+              ];
+              for (const p of pins) {
+                bounds[0] = Math.min(bounds[0], p.lng);
+                bounds[1] = Math.min(bounds[1], p.lat);
+                bounds[2] = Math.max(bounds[2], p.lng);
+                bounds[3] = Math.max(bounds[3], p.lat);
+              }
+              if (pins.length === 1)
+                map.jumpTo({ center: coordinates(first), zoom: 16 });
+              else
+                map.fitBounds(bounds, {
+                  maxZoom: 16,
+                  padding: 54,
+                  duration: 350,
+                });
+            }}
+          >
+            <Scan size={20} />
+          </button>
+        )}
         {map && <SatelliteSwitch map={map} target={focus ?? point ?? fix} />}
         <a
           className="map-label"

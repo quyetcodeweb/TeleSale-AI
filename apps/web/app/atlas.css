@@ -1,3 +1,22 @@
+.atlas-fit {
+  position: absolute;
+  z-index: 4;
+  top: 108px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #ffffffed;
+  color: var(--navy-950);
+  box-shadow: 0 4px 15px #14274830;
+  backdrop-filter: blur(14px);
+}
+.customer-atlas .finder {
+  min-width: 0;
+  flex: 1;
+}
 .field-map .atlas-loading {
   top: 68px;
   right: auto;
@@ -32,7 +51,7 @@
   gap: 9px;
 }
 .customer-atlas .atlas-surface .field-map {
-  height: clamp(285px, calc(100svh - 360px), 675px);
+  height: clamp(270px, calc(100svh - 398px - env(safe-area-inset-bottom)), 675px);
   margin: 0;
   border-radius: 24px;
 }

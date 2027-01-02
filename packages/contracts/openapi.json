@@ -1945,6 +1945,35 @@
         ]
       }
     },
+    "/api/v1/knowledge/import": {
+      "post": {
+        "operationId": "CatalogController_importNotes",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportNotes"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
     "/api/v1/knowledge/{id}": {
       "patch": {
         "operationId": "CatalogController_editArticle",
@@ -4476,6 +4505,9 @@
       "ContactView": {
         "type": "object",
         "properties": {
+          "personalOnly": {
+            "type": "boolean"
+          },
           "survey": {
             "type": "object"
           },
@@ -4594,6 +4626,10 @@
             "type": "string",
             "example": "0000000001"
           },
+          "personalRecord": {
+            "type": "boolean",
+            "description": "Private record keeping. Does not grant contact permission."
+          },
           "survey": {
             "type": "object",
             "nullable": true,
@@ -4652,6 +4688,10 @@
           "phone": {
             "type": "string",
             "example": "0000000001"
+          },
+          "personalRecord": {
+            "type": "boolean",
+            "description": "Private record keeping. Does not grant contact permission."
           },
           "survey": {
             "type": "object",
@@ -5270,6 +5310,24 @@
           "regionScope",
           "terms",
           "baseVersion"
+        ]
+      },
+      "ImportNotes": {
+        "type": "object",
+        "properties": {
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "notes",
+          "title"
         ]
       },
       "KnowledgeInput": {

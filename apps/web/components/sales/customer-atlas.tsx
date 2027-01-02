@@ -1,11 +1,12 @@
 import { RoutePlanner } from "./route-planner";
-import { confirmedDirections } from "@/lib/route";
+import { confirmedDirections, localRoute } from "@/lib/route";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   CalendarDays,
   ChevronRight,
   MapPin,
+  Search,
   Navigation,
   Star,
   X,
@@ -17,6 +18,17 @@ import { ContactForm } from "./customers";
 import { Button } from "../ui/button";
 import { Dialog } from "../common";
 
+function fold(value: string) {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replaceAll("đ", "d")
+    .trim();
+}
+function distanceLabel(m: number) {
+  return m < 1000 ? Math.round(m) + " m" : (m / 1000).toFixed(1) + " km";
+}
 function label(pin: Pin) {
   return pin.visitOn
     ? "Ghé " + pin.visitOn.split("-").reverse().join("/")
@@ -74,6 +86,8 @@ export function CustomerAtlas({
   });
   const [fix, locate] = useState<Position>();
   const [route, setRoute] = useState<string[]>([]);
+  const [term, search] = useState("");
+  const [nearest, sortNearby] = useState(false);
   const [filter, setFilter] = useState("all");
   const [day, selectDay] = useState("");
   const [chosen, choose] = useState("");
@@ -82,14 +96,20 @@ export function CustomerAtlas({
   const [edit, editing] = useState(false);
   const rows = canRead && !pins.error ? (pins.data ?? []) : [];
   const today = localTime().slice(0, 10);
+  const query = fold(term);
   const filtered = rows
+    .filter((p) => !query || fold(p.label).includes(query))
     .filter(
       (p) =>
         filter === "all" ||
         (filter === "planned" && p.visitOn && (!day || p.visitOn === day)) ||
         (filter === "warm" && p.potential === "YES"),
     )
-    .sort((a, b) => (a.visitOn ?? "z").localeCompare(b.visitOn ?? "z"));
+    .sort((a, b) =>
+      nearest && fix
+        ? localRoute.distance(fix, a) - localRoute.distance(fix, b)
+        : (a.visitOn ?? "z").localeCompare(b.visitOn ?? "z"),
+    );
   const focus = filtered.find((p) => p.id === chosen);
   const details = useQuery({
     enabled: !!focus,
@@ -99,7 +119,9 @@ export function CustomerAtlas({
     retry: false,
   });
   const customer =
-    focus && !details.error && !details.data?.doNotContact
+    focus &&
+    !details.error &&
+    (!details.data?.doNotContact || details.data.personalOnly)
       ? details.data
       : undefined;
   function select(id: string) {
@@ -113,12 +135,55 @@ export function CustomerAtlas({
   }
   const saved = (id: string) => {
     setRoute([]);
+    search("");
     setFilter("all");
     selectDay("");
     select(id);
   };
   return (
     <div className="sales reveal customer-atlas">
+      <div className="sales-bar">
+        <label className="finder">
+          <Search size={18} />
+          <input
+            type="search"
+            aria-label="Tìm ghim theo tên"
+            placeholder="Tìm khách trên bản đồ"
+            value={term}
+            autoComplete="off"
+            onChange={(e) => {
+              search(e.target.value);
+              select("");
+              setRoute([]);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && filtered.length === 1) {
+                e.preventDefault();
+                select(filtered[0]!.id);
+              }
+            }}
+          />
+        </label>
+        {fix && (
+          <Button
+            variant="soft"
+            aria-pressed={nearest}
+            onClick={() => sortNearby(!nearest)}
+          >
+            {nearest ? "Theo ngày" : "Gần tôi"}
+          </Button>
+        )}
+      </div>
+      {query && (
+        <div className="sales-bar" role="status">
+          <span>{filtered.length} ghim phù hợp</span>
+          {filtered.length === 1 && (
+            <Button variant="soft" onClick={() => select(filtered[0]!.id)}>
+              Đến ghim
+            </Button>
+          )}
+        </div>
+      )}
       <div className="atlas-filters">
         {(
           [
@@ -250,7 +315,7 @@ export function CustomerAtlas({
           </h2>
           {!!filtered.length && (
             <RoutePlanner
-              key={filter + day}
+              key={filter + day + query}
               pins={filtered}
               fix={fix}
               open={select}
@@ -294,6 +359,10 @@ export function CustomerAtlas({
                 <b>{p.label.replace(/^CRM-/, "Khách · ")}</b>
                 <small>
                   {label(p)}
+                  {fix &&
+                    " · " +
+                      distanceLabel(localRoute.distance(fix, p)) +
+                      " đường thẳng"}
                   {p.visitOn === today ? " · Hôm nay" : ""}
                 </small>
               </span>

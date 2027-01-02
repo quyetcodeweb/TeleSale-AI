@@ -1,3 +1,4 @@
+import { ImportNotes } from "./import-notes";
 import { useState } from "react";
 import { Plus, BookOpen, Package } from "lucide-react";
 import { Button } from "../ui/button";
@@ -25,6 +26,9 @@ type Edit = {
 export function Catalog() {
   const { data, error } = useCatalog();
   const [edit, set] = useState<Edit>();
+  const [importing, showImport] = useState(false);
+  const [notice, report] = useState("");
+  const [term, search] = useState("");
   const close = () => set(undefined);
   if (!data || error) return <Waiting error={error} />;
   const p = edit?.product,
@@ -33,7 +37,10 @@ export function Catalog() {
   return (
     <div className="sales reveal">
       <div className="sales-bar">
-        <p>Chỉ dùng thông tin công khai đã đối chiếu với nguồn FPT Telecom.</p>
+        <p>
+          Gói cước và ưu đãi công khai cần nguồn xác minh. Kiến thức riêng có
+          thể nhập từ tệp.
+        </p>
         <Button onClick={() => set({ kind: "product" })}>
           <Plus size={17} />
           Thêm gói
@@ -84,7 +91,7 @@ export function Catalog() {
               <em>
                 {product.active && valid(offer)
                   ? "Có thể chọn"
-                  : "Chưa khả dụng"}
+                  : "Chưa xác minh"}
               </em>
             </button>
           ))}
@@ -101,33 +108,60 @@ export function Catalog() {
       <section className="box">
         <div className="sales-bar">
           <h2>Kiến thức</h2>
+          <Button
+            onClick={() => {
+              search("");
+              report("");
+              showImport(true);
+            }}
+          >
+            Nhập tệp
+          </Button>
           <Button variant="soft" onClick={() => set({ kind: "article" })}>
             <BookOpen size={18} />
             Thêm mục
           </Button>
         </div>
-        {data.knowledge.map((article) => (
-          <button
-            key={article.id}
-            className="sale-row"
-            onClick={() => set({ kind: "article", article })}
-          >
-            <span>
-              <b>{articles[article.title]}</b>
-              <small>{article.approvedExcerpt}</small>
-              <small>
-                {article.classification === "INTERNAL"
-                  ? "Nội bộ"
-                  : "Duyệt công khai"}{" "}
-                ·{" "}
-                {article.verifiedAt &&
-                Date.parse(article.validUntil) > Date.now()
-                  ? "Đã xác minh"
-                  : "Chưa khả dụng"}
-              </small>
-            </span>
-          </button>
-        ))}
+        {importing && (
+          <ImportNotes close={() => showImport(false)} report={report} />
+        )}
+        {notice && <p role="status">{notice}</p>}
+        <input
+          className="my-3 w-full rounded-2xl border p-3"
+          type="search"
+          placeholder="Tìm trong kho kiến thức"
+          aria-label="Tìm trong kho kiến thức"
+          value={term}
+          onChange={(e) => search(e.target.value)}
+        />
+        {data.knowledge
+          .filter((a) =>
+            (articles[a.title] + " " + a.approvedExcerpt)
+              .toLowerCase()
+              .includes(term.trim().toLowerCase()),
+          )
+          .map((article) => (
+            <button
+              key={article.id}
+              className="sale-row"
+              onClick={() => set({ kind: "article", article })}
+            >
+              <span>
+                <b>{articles[article.title]}</b>
+                <small>{article.approvedExcerpt}</small>
+                <small>
+                  {article.classification === "INTERNAL"
+                    ? "Riêng tư"
+                    : "Duyệt công khai"}{" "}
+                  ·{" "}
+                  {article.verifiedAt &&
+                  Date.parse(article.validUntil) > Date.now()
+                    ? "Đã xác minh"
+                    : "Chưa khả dụng"}
+                </small>
+              </span>
+            </button>
+          ))}
       </section>
       {edit?.kind === "product" && (
         <Form
@@ -283,16 +317,24 @@ export function Catalog() {
             />
           </label>
           <p>
-            Chỉ nhập nội dung công khai, không ghi thông tin khách hoặc tài liệu
-            mật.
+            Mục nội bộ chưa xác minh có thể để trống nguồn. Không ghi thông tin
+            khách hoặc tài liệu mật.
           </p>
-          <Verify item={a} until={a?.validUntil} />
+          <Verify personal item={a} until={a?.validUntil} />
         </Form>
       )}
     </div>
   );
 }
-function Verify({ item, until }: { item?: Article | Offer; until?: string }) {
+function Verify({
+  item,
+  until,
+  personal,
+}: {
+  item?: Article | Offer;
+  until?: string;
+  personal?: boolean;
+}) {
   return (
     <>
       <label>
@@ -311,7 +353,7 @@ function Verify({ item, until }: { item?: Article | Offer; until?: string }) {
         <input
           name="source"
           type="url"
-          required
+          required={!personal}
           maxLength={360}
           placeholder="https://fpt.vn/…"
           defaultValue={item?.sourceUrl}

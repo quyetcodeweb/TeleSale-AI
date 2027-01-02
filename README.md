@@ -1,5 +1,13 @@
 # TeleSales AI
 
+## Bản đồ và hồ sơ cá nhân
+
+Tìm ghim theo tên có dấu hoặc không dấu. Khi có GPS, chọn **Gần tôi** để sắp xếp theo khoảng cách đường thẳng. Nút khung ngắm dưới nút thu nhỏ hiển thị tất cả ghim phù hợp.
+
+Hồ sơ riêng cho phép lưu thông tin được phép sử dụng và sửa ghim khi chưa bật tư vấn. Hồ sơ này không tự cấp quyền liên hệ hay xuất Excel. Rút đồng ý sẽ xóa ghim và khảo sát.
+
+Trong **Kho kiến thức → Nhập tệp**, chọn TXT hoặc Markdown UTF-8 tối đa 12 KB. Xem lại văn bản trước khi lưu. Tối đa 20 mục mỗi lần, mỗi mục tối đa 800 ký tự. Dòng trống phân tách các mục. Mục trùng trong cùng chủ đề được bỏ qua. Nội dung lưu ở chế độ nội bộ, chưa xác minh.
+
 M8 dành cho một chủ tài khoản. Next.js xuất giao diện tĩnh, NestJS phục vụ giao diện và REST API cùng nguồn HTTPS. PostgreSQL, PostGIS và Prisma quản lý dữ liệu. CRM riêng cần cấu hình khóa và quyền phù hợp. Tiếp nhận hồ sơ công khai và tự động đăng bài vẫn tắt.
 
 Trong Bản đồ, bấm **Vị trí của tôi** để đo tối đa 12 giây. Nếu sai số trên 35 m, chạm bản đồ để đặt ghim chính xác hơn. Khi tạo hồ sơ, kiểm tra tên đường và số nhà trước khi lưu. Lớp vệ tinh dùng ảnh Sentinel-2 năm 2021 và đường, viền nhà từ OpenFreeMap khi có dữ liệu. Chọn ghim rồi xác nhận để mở ảnh vệ tinh trong Google Maps.

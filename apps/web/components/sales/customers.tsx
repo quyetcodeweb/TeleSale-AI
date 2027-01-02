@@ -47,6 +47,7 @@ export function ContactForm({
   close: () => void;
   pick: (id: string) => void;
 }) {
+  const [allowContact, permit] = useState(false);
   const [address, setAddress] = useState(person?.location?.address ?? "");
   const [point, pickPoint] = useState<Position | undefined>(
     person?.location?.point ?? initialPoint,
@@ -73,6 +74,7 @@ export function ContactForm({
         const body = {
           ...(retention
             ? {
+                personalRecord: true,
                 name: f("name").trim(),
                 survey: survey
                   ? {
@@ -85,12 +87,12 @@ export function ContactForm({
                       visitOn: f("visitOn") || undefined,
                     }
                   : null,
-                surveyConsent: !!f("surveyConsent"),
+
                 location:
                   point || address.trim()
                     ? { address: address.trim() || undefined, point }
                     : null,
-                locationConsent: !!f("locate"),
+
                 exportAllowed: !!f("export"),
               }
             : { fixtureName: "Khách mẫu " + f("code") }),
@@ -121,7 +123,8 @@ export function ContactForm({
       {retention ? (
         <>
           <p>
-            Chỉ ghi thông tin khách đồng ý cung cấp.{" "}
+            Chỉ lưu thông tin anh có quyền sử dụng. Hồ sơ riêng không tự bật
+            liên hệ.{" "}
             {retention === "MANUAL"
               ? "Xóa khi hết mục đích tư vấn hoặc khách yêu cầu."
               : "Hạn lưu " + retention + " ngày từ khi tạo."}{" "}
@@ -152,7 +155,11 @@ export function ContactForm({
                   onChange={() => setDuplicate(undefined)}
                 />
               </label>
-              <Choice title="Kênh được phép" name="method" items={channels} />
+              <Choice
+                title="Kênh tư vấn dự kiến"
+                name="method"
+                items={channels}
+              />
             </>
           )}
         </>
@@ -259,13 +266,7 @@ export function ContactForm({
               </Button>
             </div>
           )}
-          {(address.trim() || point) && (
-            <Tick
-              name="locate"
-              required
-              title="Khách đồng ý lưu địa chỉ hoặc ghim đã chọn tại Singapore để tư vấn."
-            />
-          )}
+
           <section className="survey-panel">
             <label className="tick">
               <input
@@ -329,11 +330,6 @@ export function ContactForm({
                     ? "Ghim tím sẽ hiện ngày ghé. Xóa ngày để bỏ kế hoạch."
                     : "Chọn vị trí để hiện kế hoạch trên bản đồ."}
                 </small>
-                <Tick
-                  name="surveyConsent"
-                  required
-                  title="Khách đồng ý lưu khảo sát và kế hoạch tại Singapore."
-                />
               </div>
             ) : (
               <small>
@@ -343,22 +339,31 @@ export function ContactForm({
               </small>
             )}
           </section>
-          <Tick
-            name="export"
-            title="Khách cho phép đưa hồ sơ này vào tệp Excel cá nhân."
-            checked={person?.exportAllowed}
-          />
+          {!person && (
+            <label className="tick">
+              <input
+                type="checkbox"
+                name="consent"
+                checked={allowContact}
+                onChange={(e) => permit(e.target.checked)}
+              />
+              Khách đã đồng ý tư vấn qua kênh đã chọn (tùy chọn).
+            </label>
+          )}
+          {(person ? !person.doNotContact : allowContact) && (
+            <Tick
+              name="export"
+              title="Khách cho phép đưa hồ sơ này vào tệp Excel cá nhân."
+              checked={person?.exportAllowed}
+            />
+          )}
         </>
       )}
-      {!person && (
+      {!person && !retention && (
         <Tick
           name="consent"
           required
-          title={
-            retention
-              ? "Khách đã đồng ý lưu hồ sơ tại Singapore và tư vấn qua kênh đã chọn."
-              : "Khách mẫu đã đồng ý tư vấn qua kênh đã chọn."
-          }
+          title="Khách mẫu đã đồng ý tư vấn qua kênh đã chọn."
         />
       )}
       {duplicate && (
@@ -458,7 +463,7 @@ export function Customers({
             {[
               ["all", "Tất cả"],
               ["ok", "Có thể tư vấn"],
-              ["blocked", "Đã từ chối"],
+              ["blocked", "Không liên hệ"],
             ].map(([k, v]) => (
               <button
                 key={k}
@@ -510,11 +515,13 @@ export function Customers({
                       </small>
                     </span>
                     <em className={c.doNotContact ? "blocked" : ""}>
-                      {c.doNotContact
-                        ? "Đã từ chối"
-                        : top
-                          ? stages[top.stage]
-                          : "Chưa có cơ hội"}
+                      {c.personalOnly
+                        ? "Hồ sơ riêng"
+                        : c.doNotContact
+                          ? "Đã từ chối"
+                          : top
+                            ? stages[top.stage]
+                            : "Chưa có cơ hội"}
                     </em>
                     <ChevronRight size={16} />
                   </button>
@@ -616,12 +623,14 @@ export function Customers({
             </p>
             <p className={person.doNotContact ? "blocked" : "consented"}>
               <ShieldCheck size={18} />
-              {person.doNotContact
-                ? "Không liên hệ"
-                : "Đồng ý tư vấn · " + channels[person.contactMethod]}
+              {person.personalOnly
+                ? "Hồ sơ riêng · Chưa cho phép liên hệ"
+                : person.doNotContact
+                  ? "Không liên hệ"
+                  : "Đồng ý tư vấn · " + channels[person.contactMethod]}
             </p>
             <div className="sales-actions">
-              {!person.doNotContact && (
+              {(!person.doNotContact || person.personalOnly) && (
                 <Button
                   variant="soft"
                   disabled={!!retention && !person.phone?.startsWith("+84")}
@@ -697,7 +706,13 @@ export function Customers({
           )}
           {pane === "consent" && (
             <Form
-              title={person.doNotContact ? "Đồng ý lại" : "Rút đồng ý"}
+              title={
+                person.personalOnly
+                  ? "Cho phép tư vấn"
+                  : person.doNotContact
+                    ? "Đồng ý lại"
+                    : "Rút đồng ý"
+              }
               submit="Xác nhận"
               close={close}
               save={() =>

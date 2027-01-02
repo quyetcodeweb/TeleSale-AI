@@ -15,7 +15,7 @@ async function read(url: string, signal: AbortSignal) {
   return response;
 }
 // Only a z14 public tile is requested. Point-to-segment distances stay on the device.
-export async function nearbyStreet({ lat, lng }: Point, signal: AbortSignal) {
+export async function mapTemplate(signal: AbortSignal) {
   const meta = await (await read(host + "/planet", signal)).json();
   const template = meta?.tiles?.[0];
   if (
@@ -25,6 +25,15 @@ export async function nearbyStreet({ lat, lng }: Point, signal: AbortSignal) {
     )
   )
     throw Error("Invalid tiles");
+  return template;
+}
+type PointHint = { street: string; meters: number };
+export type AddressHint = { streets: PointHint[]; house?: string };
+export async function nearbyStreet(
+  { lat, lng }: Point,
+  signal: AbortSignal,
+): Promise<AddressHint | undefined> {
+  const template = await mapTemplate(signal);
   const rad = (lat * Math.PI) / 180;
   const x = ((lng + 180) * n) / 360,
     y = ((1 - Math.asinh(Math.tan(rad)) / Math.PI) * n) / 2;
@@ -39,11 +48,10 @@ export async function nearbyStreet({ lat, lng }: Point, signal: AbortSignal) {
   );
   const data = await resp.arrayBuffer();
   if (data.byteLength > 5000000) throw Error("Tile too large");
-  const layer = new VectorTile(new PbfReader(new Uint8Array(data))).layers
-    .transportation_name;
+  const layers = new VectorTile(new PbfReader(new Uint8Array(data))).layers;
+  const layer = layers.transportation_name;
   if (!layer) return;
-  let best = 80,
-    street = "";
+  const roads = new Map<string, number>();
   for (let k = 0; k < layer.length; k++) {
     const feature = layer.feature(k),
       p = feature.properties;
@@ -73,12 +81,36 @@ export async function nearbyStreet({ lat, lng }: Point, signal: AbortSignal) {
         );
         const distance =
           Math.hypot(px - a.x - t * dx, py - a.y - t * dy) * scale;
-        if (distance < best) {
-          best = distance;
-          street = name.trim();
-        }
+        const street = name.trim();
+        if (street && distance < (roads.get(street) ?? 80))
+          roads.set(street, distance);
       }
     }
   }
-  if (street) return { street, meters: Math.round(best) };
+  const streets = [...roads]
+    .sort((a, b) => a[1] - b[1])
+    .slice(0, 3)
+    .map(([street, d]) => ({ street, meters: Math.round(d) }));
+  if (!streets.length) return;
+  const numbers = layers.housenumber;
+  let house: string | undefined,
+    nearest = 18;
+  if (numbers)
+    for (let k = 0; k < numbers.length; k++) {
+      const f = numbers.feature(k),
+        number = String(f.properties.housenumber ?? "").trim();
+      if (f.type !== 1 || !/^\d[\d\p{L} /.-]{0,18}$/u.test(number)) continue;
+      const a = f.loadGeometry()[0]?.[0];
+      if (!a) continue;
+      const distance =
+        (Math.hypot(x - i - a.x / f.extent, y - j - a.y / f.extent) *
+          40075016.69 *
+          Math.cos(rad)) /
+        n;
+      if (distance < nearest) {
+        nearest = distance;
+        house = number;
+      }
+    }
+  return { streets, house };
 }

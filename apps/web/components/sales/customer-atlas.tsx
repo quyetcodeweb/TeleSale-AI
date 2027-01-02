@@ -1,3 +1,5 @@
+import { RoutePlanner } from "./route-planner";
+import { confirmedDirections } from "@/lib/route";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -44,10 +46,7 @@ function Direction({ pin }: { pin: Pin }) {
               target="_blank"
               rel="noopener noreferrer"
               referrerPolicy="no-referrer"
-              href={
-                "https://www.google.com/maps/dir/?api=1&destination=" +
-                encodeURIComponent(pin.lat + "," + pin.lng)
-              }
+              href={confirmedDirections.directions(pin)}
               onClick={() => set(false)}
             >
               Mở Google Maps
@@ -73,6 +72,8 @@ export function CustomerAtlas({
     queryFn: async () => marker.array().parse(await call("/contacts/pins")),
     gcTime: 0,
   });
+  const [fix, locate] = useState<Position>();
+  const [route, setRoute] = useState<string[]>([]);
   const [filter, setFilter] = useState("all");
   const [day, selectDay] = useState("");
   const [chosen, choose] = useState("");
@@ -111,6 +112,7 @@ export function CustomerAtlas({
         ?.scrollIntoView({ block: "start" });
   }
   const saved = (id: string) => {
+    setRoute([]);
     setFilter("all");
     selectDay("");
     select(id);
@@ -133,6 +135,7 @@ export function CustomerAtlas({
             key={key}
             aria-pressed={filter === key}
             onClick={() => {
+              setRoute([]);
               setFilter(key);
               select("");
               selectDay("");
@@ -149,6 +152,7 @@ export function CustomerAtlas({
             type="date"
             value={day}
             onChange={(e) => {
+              setRoute([]);
               selectDay(e.target.value);
               select("");
             }}
@@ -156,6 +160,7 @@ export function CustomerAtlas({
           <Button
             variant="soft"
             onClick={() => {
+              setRoute([]);
               selectDay(day ? "" : today);
               select("");
             }}
@@ -167,6 +172,8 @@ export function CustomerAtlas({
       <section className="atlas-body">
         <div className="atlas-surface">
           <CustomerMap
+            itinerary={route}
+            reportFix={locate}
             pins={filtered}
             atlas
             point={point}
@@ -241,6 +248,16 @@ export function CustomerAtlas({
           <h2>
             {filter === "planned" ? "Lịch đi thị trường" : "Điểm khách hàng"}
           </h2>
+          {!!filtered.length && (
+            <RoutePlanner
+              key={filter + day}
+              pins={filtered}
+              fix={fix}
+              open={select}
+              ids={route}
+              setIds={setRoute}
+            />
+          )}
           {!canRead ? (
             <p>Chưa xác nhận quyền xem ghim. Bản đồ vẫn dùng được.</p>
           ) : pins.error ? (

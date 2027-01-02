@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { AddressHint } from "@/lib/nearby-street";
 import type { Position } from "./customer-map";
 export function StreetHint({
   point,
@@ -9,7 +10,7 @@ export function StreetHint({
   suggest: (text: string) => void;
   apply: (text: string) => void;
 }) {
-  const [hint, show] = useState<{ street: string; meters: number }>();
+  const [hint, show] = useState<AddressHint>();
   const [message, set] = useState("Đang tìm tên đường gần ghim…");
   useEffect(() => {
     const controller = new AbortController();
@@ -26,7 +27,13 @@ export function StreetHint({
           return;
         }
         show(value);
-        suggest(value.street);
+        const [first, second] = value.streets;
+        if (
+          first &&
+          first.meters <= 35 &&
+          (!second || second.meters - first.meters > 8)
+        )
+          suggest(first.street);
       } catch {
         if (!controller.signal.aborted)
           set("Không tải được tên đường. Hãy nhập địa chỉ.");
@@ -41,18 +48,22 @@ export function StreetHint({
     <div className="street-hint">
       <span role="status">
         {hint
-          ? "Gần " +
-            hint.street +
-            " · khoảng " +
-            hint.meters +
-            " m. Kiểm tra số nhà, phường/xã."
+          ? "Chọn đường gần ghim. Kiểm tra lại số nhà và phường/xã."
           : message}
       </span>
-      {hint && (
-        <button type="button" onClick={() => apply(hint.street)}>
-          Dùng tên đường
-        </button>
+      {hint?.house && (
+        <span>Số nhà gần nhất theo bản đồ · {hint.house} (cần xác nhận)</span>
       )}
+      {hint?.streets.map(({ street, meters }) => (
+        <button
+          className="rounded-2xl bg-white text-left"
+          key={street}
+          type="button"
+          onClick={() => apply(street)}
+        >
+          {street} · {meters} m
+        </button>
+      ))}
       <small>
         <a href="https://openfreemap.org" target="_blank" rel="noreferrer">
           OpenFreeMap

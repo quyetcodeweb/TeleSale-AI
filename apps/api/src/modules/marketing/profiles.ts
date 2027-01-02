@@ -12,6 +12,7 @@ import {
 } from "@nestjs/common";
 import {
   ApiCookieAuth,
+  ApiOkResponse,
   ApiProperty as P,
   IntersectionType,
 } from "@nestjs/swagger";
@@ -27,6 +28,11 @@ import {
   Max,
 } from "class-validator";
 import { SocialPlatform } from "../../generated/prisma/client.js";
+import {
+  channelStatus,
+  ChannelStatus,
+  manualRights as capabilities,
+} from "./channel-policy.js";
 import { Database } from "../../db.js";
 import {
   Version,
@@ -73,12 +79,7 @@ export function validLink(
   else requireTrue(/^\/(?:@?[\w.-]+\/?)?$/.test(path));
 }
 const publicName = /^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._&'()+,-]{0,79}$/u;
-export const capabilities = {
-  READ_PROFILE: "MANUAL",
-  PUBLISH: "MANUAL",
-  INBOX: "MANUAL",
-  INSIGHTS: "DISABLED",
-};
+
 class Frequency {
   @P() @IsInt() @Min(1) @Max(2) postingLimit!: number;
 }
@@ -143,17 +144,24 @@ export async function target(
 @ApiCookieAuth()
 export class Profiles {
   constructor(private db: Database) {}
-  @Get("social-accounts") accounts(@Req() r: Context, @Query() q: Page) {
-    return this.db.client.socialAccount.findMany({
+  @Get("social-accounts/readiness")
+  @ApiOkResponse({ type: [ChannelStatus] })
+  readiness() {
+    return Object.values(SocialPlatform).map(channelStatus);
+  }
+  @Get("social-accounts") async accounts(@Req() r: Context, @Query() q: Page) {
+    const profiles = await this.db.client.socialAccount.findMany({
       ...page(q),
       where: { ownerId: r.actor.id, deletedAt: null },
     });
+    return profiles.map((row) => ({ ...row, capabilities }));
   }
   @Get("social-accounts/:id/capabilities") async rights(
     @Req() r: Context,
     @Param("id", ParseUUIDPipe) id: string,
   ) {
-    return (await account(this.db.client, r.actor.id, id)).capabilities;
+    await account(this.db.client, r.actor.id, id);
+    return capabilities;
   }
   @Post("social-accounts") add(@Req() r: Context, @Body() d: Account) {
     validLink(d.platform, d.profileUrl);

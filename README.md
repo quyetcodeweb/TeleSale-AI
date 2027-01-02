@@ -1,6 +1,10 @@
 # TeleSales AI
 
-Bản thử M1 dùng dữ liệu mẫu. Next.js xuất giao diện tĩnh, NestJS phục vụ giao diện và REST API cùng nguồn HTTPS. PostgreSQL, PostGIS và Prisma quản lý dữ liệu. Chưa hỗ trợ dữ liệu khách thật hay đăng bài tự động.
+M8 dành cho một chủ tài khoản. Next.js xuất giao diện tĩnh, NestJS phục vụ giao diện và REST API cùng nguồn HTTPS. PostgreSQL, PostGIS và Prisma quản lý dữ liệu. CRM riêng cần cấu hình khóa và quyền phù hợp. Tiếp nhận hồ sơ công khai và tự động đăng bài vẫn tắt.
+
+Trong Bản đồ, bấm **Vị trí của tôi** để đo tối đa 12 giây. Nếu sai số trên 35 m, chạm bản đồ để đặt ghim chính xác hơn. Khi tạo hồ sơ, kiểm tra tên đường và số nhà trước khi lưu. Lớp vệ tinh dùng ảnh Sentinel-2 năm 2021 và đường, viền nhà từ OpenFreeMap khi có dữ liệu. Chọn ghim rồi xác nhận để mở ảnh vệ tinh trong Google Maps.
+
+Sau khi chuẩn bị DB thử và trình duyệt, chạy `pnpm verify:local` để kiểm tra bản dựng, PostGIS, CRM mã hóa bằng khóa tạm và các luồng trình duyệt. Chỉ dùng dữ liệu giả trong môi trường phát triển.
 
 ## 1. Công cụ
 

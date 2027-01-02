@@ -12,6 +12,7 @@
     "test": "pnpm -r run test",
     "build": "pnpm -r run build",
     "start": "pnpm --filter @tsai/api start",
+    "verify:local": "pnpm check && node scripts/check-export.mjs && node scripts/local.mjs test integration && node scripts/e2e.mjs --m6 && node scripts/e2e.mjs --m7 && node scripts/e2e.mjs --crm && node scripts/e2e.mjs",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
   },
   "devDependencies": {

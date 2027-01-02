@@ -38,13 +38,80 @@ function visible(map: GLMap) {
   }
   return images;
 }
-export function SatelliteSwitch({ map }: { map: GLMap }) {
+export function SatelliteSwitch({
+  map,
+  target,
+}: {
+  map: GLMap;
+  target?: { lat: number; lng: number };
+}) {
   const [active, toggle] = useState(false),
     [message, status] = useState(""),
     [attempt, retry] = useState(0);
+  const [detail, setDetail] = useState(false);
   useEffect(() => {
     if (!active) return;
-    map.getContainer().dataset.satellite = "true";
+    const controller = new AbortController();
+    async function outlines() {
+      const { mapTemplate } = await import("@/lib/nearby-street");
+      const tile = await mapTemplate(
+        AbortSignal.any([controller.signal, AbortSignal.timeout(9000)]),
+      );
+      if (controller.signal.aborted) return;
+      map.addSource("atlas-detail", {
+        type: "vector",
+        tiles: [tile],
+        minzoom: 12,
+        maxzoom: 14,
+      });
+      map.addLayer({
+        id: "atlas-road",
+        type: "line",
+        source: "atlas-detail",
+        "source-layer": "transportation",
+        minzoom: 13,
+        filter: ["!in", "class", "rail", "transit", "ferry"],
+        paint: {
+          "line-color": "#ffe7a1",
+          "line-opacity": 0.86,
+          "line-width": ["interpolate", ["linear"], ["zoom"], 13, 1, 18, 5],
+        },
+      });
+      map.addLayer({
+        id: "atlas-home",
+        type: "line",
+        source: "atlas-detail",
+        "source-layer": "building",
+        minzoom: 15,
+        paint: {
+          "line-color": "#ffffff",
+          "line-opacity": 0.88,
+          "line-width": 1.4,
+        },
+      });
+      setDetail(true);
+    }
+    const start = () => {
+      void outlines().catch(() => {
+        if (!controller.signal.aborted) setDetail(false);
+      });
+    };
+    if (map.getLayer("osm")) start();
+    else map.once("load", start);
+    return () => {
+      controller.abort();
+      map.off("load", start);
+      if (map.style) {
+        for (const id of ["atlas-home", "atlas-road"])
+          if (map.getLayer(id)) map.removeLayer(id);
+        if (map.getSource("atlas-detail")) map.removeSource("atlas-detail");
+      }
+    };
+  }, [map, active, attempt]);
+
+  useEffect(() => {
+    if (!active) return;
+
     const loaded = new Map<
       string,
       { url: string; controller: AbortController }
@@ -113,12 +180,15 @@ export function SatelliteSwitch({ map }: { map: GLMap }) {
             if (controller.signal.aborted) return;
             map.addSource(id, { type: "image", coordinates });
             map.getSource<ImageSource>(id)?.updateImage({ image });
-            map.addLayer({
-              id,
-              type: "raster",
-              source: id,
-              paint: { "raster-fade-duration": 0 },
-            });
+            map.addLayer(
+              {
+                id,
+                type: "raster",
+                source: id,
+                paint: { "raster-fade-duration": 0, "raster-contrast": 0.16 },
+              },
+              map.getLayer("atlas-road") ? "atlas-road" : undefined,
+            );
             progress();
           })
           .catch(() => {
@@ -141,7 +211,6 @@ export function SatelliteSwitch({ map }: { map: GLMap }) {
       clearTimeout(timer);
       map.off("moveend", schedule);
       map.off("resize", schedule);
-      delete map.getContainer().dataset.satellite;
       for (const id of loaded.keys()) remove(id);
     };
   }, [map, active, attempt]);
@@ -153,8 +222,8 @@ export function SatelliteSwitch({ map }: { map: GLMap }) {
         aria-pressed={active}
         onClick={() => {
           if (!active) {
-            if (map.getZoom() < 12.5 || map.getZoom() > 14.5)
-              map.jumpTo({ zoom: 14 });
+            setDetail(false);
+            if (map.getZoom() < 12.5) map.jumpTo({ zoom: 14 });
             status("Đang tải ảnh vệ tinh…");
           }
           toggle(!active);
@@ -165,6 +234,44 @@ export function SatelliteSwitch({ map }: { map: GLMap }) {
       </button>
       {active && (
         <div className="atlas-credit">
+          {target && (
+            <button
+              type="button"
+              className="rounded-xl bg-blue-50"
+              onClick={() => {
+                if (
+                  !window.confirm(
+                    "Mở ảnh vệ tinh trên Google Maps? Google sẽ nhận tọa độ điểm đang chọn. Tên, số điện thoại và địa chỉ không được gửi.",
+                  )
+                )
+                  return;
+                const url = new URL("https://www.google.com/maps/@");
+                url.search = new URLSearchParams({
+                  api: "1",
+                  map_action: "map",
+                  center: target.lat + "," + target.lng,
+                  zoom: "19",
+                  basemap: "satellite",
+                }).toString();
+                window.open(url.href, "_blank", "noopener,noreferrer");
+              }}
+            >
+              Xem vệ tinh Google Maps ↗
+            </button>
+          )}
+          {detail && (
+            <div>
+              Đường vàng · Viền nhà trắng nếu có ·{" "}
+              <a
+                href="https://openfreemap.org"
+                target="_blank"
+                rel="noreferrer"
+              >
+                OpenFreeMap
+              </a>{" "}
+              © OpenMapTiles
+            </div>
+          )}
           {message && (
             <span role="status">
               {message}

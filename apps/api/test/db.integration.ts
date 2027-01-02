@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { checkDelivery } from "./delivery-check.js";
 import { checkMarketing } from "./marketing-check.js";
 import { checkField } from "./field-check.js";
 import { createRequire } from "node:module";
@@ -16,7 +17,7 @@ import { CrmPolicy } from "../src/modules/crm/privacy.js";
 import { hash, argon2id } from "argon2";
 import request from "supertest";
 import { createApp } from "../src/app.js";
-import { Database, connect } from "../src/db.js";
+import { Database, connect, verifyRuntime } from "../src/db.js";
 import { runtime, localDatabase } from "../src/config.js";
 import { SettingsController } from "../src/modules/settings.js";
 import { ContactsController } from "../src/modules/crm/contacts.js";
@@ -37,6 +38,7 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
     await app.close();
     await admin.$disconnect();
   });
+  await admin.$transaction(checkDelivery, { timeout: 15000 });
   const db = app.get(Database).client;
   const api = request(app.getHttpServer());
   await api.get("/api/v1/ready").expect(200);
@@ -71,6 +73,26 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
   const attempts = await Promise.allSettled([make("other1"), make("other2")]);
   assert.ok(attempts.every((result) => result.status === "rejected"));
   assert.equal(await admin.user.count(), 1);
+  await verifyRuntime(db, false, false);
+  await assert.rejects(
+    verifyRuntime(db, false, true, "fixture"),
+    /Runtime unavailable/,
+  );
+  // Rehearse a missed grant only in a rolled-back transaction on ts_test.
+  const rollback = Error("end of readiness test");
+  await assert.rejects(
+    admin.$transaction(async (tx) => {
+      await tx.$executeRaw`REVOKE INSERT ON public.kpi_targets FROM ts_app`;
+      await tx.$executeRaw`SET LOCAL ROLE ts_app`;
+      await assert.rejects(
+        verifyRuntime(tx, false, false),
+        /Runtime unavailable/,
+      );
+      throw rollback;
+    }),
+    (e) => e === rollback,
+  );
+  await api.get("/api/v1/ready").expect(200, { status: "ok" });
   // No live columns or keys on pilot databases. Scope the rehearsal to this transaction.
   await admin.$transaction(async (tx) => {
     const vault = new ContactVault(
@@ -267,11 +289,14 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
     .send(reg)
     .expect(409);
   // A separate server keeps the public rate window isolated from the long M1–5 regression.
+  // Do not keep both pools open on the pilot-sized role during this suite.
+  await db.$disconnect();
   const intake = await createApp();
   await intake.init();
   t.after(async () => {
     await intake.close();
   });
+  const intakeDb = intake.get(Database).client;
   const m6api = request(intake.getHttpServer());
   for (const endpoint of [
     "audit",
@@ -287,6 +312,7 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
     "commission-rules",
     "commissions",
     "kpi-targets",
+    "social-accounts/readiness",
     "social-accounts",
     "social-groups",
     "campaigns",
@@ -302,6 +328,44 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
       .set("Origin", cfg.APP_ORIGIN)
       .set("Cookie", first + "; " + CSRF + "=" + csrf)
       .set("x-csrf-token", csrf);
+  const readiness = (await m6("social-accounts/readiness", "get").expect(200))
+    .body;
+  assert.equal(readiness.length, 7);
+  for (const row of readiness) {
+    assert.equal(
+      row.connected || row.publishingApi || row.messagingApi || row.background,
+      false,
+    );
+    assert.equal(
+      row.eligibility,
+      ["INSTAGRAM", "FACEBOOK_PAGE", "ZALO_OA"].includes(row.platform)
+        ? "NOT_VERIFIED"
+        : "MANUAL_ONLY",
+    );
+  }
+  await m6("social-accounts/" + randomUUID() + "/connect")
+    .send({})
+    .expect(404);
+  await m6("publications/" + randomUUID() + "/publish-now")
+    .send({})
+    .expect(404);
+  const advice = { situation: "DEVICES", mode: "PRICE" };
+  const emptyAdvice = await m6("ai/advice").send(advice).expect(201);
+  assert.equal(emptyAdvice.body.source, null);
+  assert.ok(emptyAdvice.body.warning.includes("Thiếu giá"));
+  await m6("ai/advice")
+    .send({ ...advice, phone })
+    .expect(400);
+  await m6("ai/advice")
+    .send({ ...advice, offerId: offer.id, situation: "FAMILY" })
+    .expect(409);
+  const answer = await m6("ai/advice")
+    .send({ ...advice, offerId: offer.id })
+    .expect(201);
+  assert.deepEqual(answer.body.sourceIds, [offer.id]);
+  assert.equal(answer.body.source.source, input.sourceUrl);
+  assert.equal(answer.body.provider, "TEMPLATE");
+  assert.ok(!JSON.stringify(answer.body).includes(phone));
   const month = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 7);
   const target = {
     month,
@@ -385,7 +449,9 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
     sendForm(form).expect(201, { received: true }),
   ]);
   assert.equal(
-    await db.publicSubmission.count({ where: { requestKey: form.requestKey } }),
+    await intakeDb.publicSubmission.count({
+      where: { requestKey: form.requestKey },
+    }),
     1,
   );
   const pending = (await m6("submissions", "get").expect(200)).body.find(
@@ -400,13 +466,13 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
       .send({ baseVersion: 1, decision: "LINK", contactId: contact.id })
       .expect(200)
   ).body;
-  const attachedLead = await db.lead.findUniqueOrThrow({
+  const attachedLead = await intakeDb.lead.findUniqueOrThrow({
     where: { id: attached.leadId },
   });
   assert.equal(attachedLead.sourceType, "REFERRAL");
   assert.equal(attachedLead.trackingLinkId, link.id);
   assert.equal(
-    (await db.contact.findUniqueOrThrow({ where: { id: contact.id } }))
+    (await intakeDb.contact.findUniqueOrThrow({ where: { id: contact.id } }))
       .fixtureName,
     fields.fixtureName,
   );
@@ -416,10 +482,10 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
     .send({ baseVersion: 1, active: false })
     .expect(200);
   await m6api.get("/api/v1/public/landing?src=" + src).expect(404);
-  await crm(lp + "/stage")
+  await m6(lp + "/stage")
     .send({ ...reg, offerVersion: 2 })
     .expect(201);
-  await crm(lp + "/stage")
+  await m6(lp + "/stage")
     .send({ stage: "INSTALLED", baseVersion: 3, reasonCode: "PROGRESS" })
     .expect(201);
   const entries = (
@@ -491,6 +557,7 @@ test("isolated PostGIS, one owner, permissions and session lifecycle", async (t)
       .value,
     "'=1+1",
   );
+  await intakeDb.$disconnect();
   await crm("reports/summary?source=OTHER", "get").expect(400);
   await crm("reports/summary?territoryId=invalid", "get").expect(400);
   const emptyReport = await crm(

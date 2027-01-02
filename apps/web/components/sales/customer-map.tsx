@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { bestPosition, coarse } from "@/lib/position";
 import { SatelliteSwitch } from "./satellite";
 import { codes, potential, visitResults } from "@/lib/sales";
 import type { Map as GLMap } from "maplibre-gl";
@@ -26,6 +27,8 @@ export function CustomerMap({
   point,
   pick,
   pins = empty,
+  itinerary,
+  reportFix,
   atlas = false,
   create,
   focus,
@@ -35,6 +38,8 @@ export function CustomerMap({
   point?: Position;
   pick?: (p?: Position) => void;
   pins?: Pin[];
+  itinerary?: string[];
+  reportFix?: (p?: Position) => void;
   atlas?: boolean;
   create?: (p: Position) => void;
   focus?: Pin;
@@ -47,7 +52,10 @@ export function CustomerMap({
   const [error, warn] = useState("");
   const [busy, locating] = useState(false);
   const [fix, locate] = useState<Position & { accuracy: number }>();
-  const request = useRef(0);
+  useEffect(() => {
+    reportFix?.(fix);
+  }, [fix, reportFix]);
+  const stopGPS = useRef<() => void>(() => {});
   const [initial] = useState(() => point);
   const fitted = useRef(false);
   useEffect(() => {
@@ -55,9 +63,7 @@ export function CustomerMap({
       fitted.current = true;
       map.jumpTo({
         center: coordinates(focus),
-        zoom: map.getContainer().dataset.satellite
-          ? 14
-          : Math.max(16, map.getZoom()),
+        zoom: Math.max(16, map.getZoom()),
       });
     }
   }, [map, focus]);
@@ -72,7 +78,7 @@ export function CustomerMap({
     let disposed = false,
       instance: GLMap | undefined;
     const cancel = () => {
-      request.current++;
+      stopGPS.current();
     };
     const clear = () => {
       cancel();
@@ -115,7 +121,9 @@ export function CustomerMap({
           new gl.NavigationControl({ showCompass: false }),
           "top-right",
         );
-        instance.on("error", () => {
+        instance.on("error", (event) => {
+          if ("sourceId" in event && event.sourceId && event.sourceId !== "osm")
+            return;
           if (!disposed) {
             loadingMap(false);
             mapProblem(
@@ -223,11 +231,15 @@ export function CustomerMap({
                 : ""),
         );
         const badge = document.createElement("span");
-        badge.textContent = p.visitOn
-          ? p.visitOn.slice(-2)
-          : p.potential === "YES"
-            ? "★"
-            : "•";
+        const rank = itinerary?.indexOf(p.id) ?? -1;
+        badge.textContent =
+          rank >= 0
+            ? String(rank + 1)
+            : p.visitOn
+              ? p.visitOn.slice(-2)
+              : p.potential === "YES"
+                ? "★"
+                : "•";
         button.append(badge);
         button.onclick = (e) => {
           e.stopPropagation();
@@ -243,18 +255,24 @@ export function CustomerMap({
       disposed = true;
       cleanup.forEach((f) => f());
     };
-  }, [map, point, fix, pins, open, focus]);
+  }, [map, point, fix, pins, open, focus, itinerary]);
   useEffect(() => {
     if (!fix) return;
     map?.jumpTo({
       center: coordinates(fix),
-      zoom: map.getContainer().dataset.satellite ? 14 : 17,
+      zoom:
+        fix.accuracy > coarse
+          ? Math.min(
+              16,
+              Math.max(5, Math.floor(Math.log2(8000000 / fix.accuracy))),
+            )
+          : 17,
     });
     const timer = setTimeout(() => locate(undefined), 60000);
     return () => clearTimeout(timer);
   }, [map, fix]);
   function gps(addHere = false) {
-    const id = ++request.current;
+    stopGPS.current();
     if (!navigator.geolocation) {
       warn("GPS không khả dụng.");
       return;
@@ -262,33 +280,23 @@ export function CustomerMap({
     warn("");
     locating(true);
     locate(undefined);
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        if (id !== request.current || document.hidden) return;
-        locating(false);
-        const pos = coordinate.safeParse({
-          lat: +coords.latitude.toFixed(6),
-          lng: +coords.longitude.toFixed(6),
-        });
-        if (!pos.success) {
-          warn("GPS ngoài vùng hiển thị.");
-          return;
-        }
-        clear?.();
-        fitted.current = true;
-        locate({ ...pos.data, accuracy: Math.ceil(coords.accuracy) });
-        if (addHere) create?.(pos.data);
-      },
-      () => {
-        if (request.current === id) {
-          locating(false);
-          warn(
-            "Không lấy được GPS. Kiểm tra quyền vị trí hoặc chọn điểm trên bản đồ.",
-          );
-        }
-      },
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 },
-    );
+    stopGPS.current = bestPosition(navigator.geolocation, (pos, denied) => {
+      locating(false);
+      if (document.hidden) return;
+      if (!pos) {
+        warn(
+          denied
+            ? "Hãy cho phép vị trí chính xác trong cài đặt trình duyệt."
+            : "Không lấy được GPS. Hãy ra chỗ thoáng hoặc chọn ghim trên bản đồ.",
+        );
+        return;
+      }
+      clear?.();
+      fitted.current = true;
+      locate({ ...pos, accuracy: Math.ceil(pos.accuracy) });
+      if (addHere && pos.accuracy <= coarse)
+        create?.({ lat: pos.lat, lng: pos.lng });
+    });
   }
   return (
     <section className={"grid gap-3 min-w-0" + (focus ? " is-focused" : "")}>
@@ -303,7 +311,7 @@ export function CustomerMap({
           className="field-canvas"
           aria-label="Bản đồ vị trí khách"
         />
-        {map && <SatelliteSwitch map={map} />}
+        {map && <SatelliteSwitch map={map} target={focus ?? point ?? fix} />}
         <a
           className="map-label"
           target="_blank"
@@ -381,23 +389,26 @@ export function CustomerMap({
           onClick={() => gps()}
         >
           <LocateFixed size={18} />
-          {busy ? "Đang định vị…" : "Vị trí của tôi"}
+          {busy ? "Đang đo GPS · tối đa 12 giây" : "Vị trí của tôi"}
         </Button>
-        {atlas && create && !focus && (
-          <Button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              if (point) create(point);
-              else if (fix) create({ lat: fix.lat, lng: fix.lng });
-              else gps(true);
-            }}
-          >
-            <UserRoundPlus size={18} />
-            {point || fix ? "Thêm khách tại đây" : "Thêm tại GPS"}
-          </Button>
-        )}
-        {fix && pick && !atlas && (
+        {atlas &&
+          create &&
+          !focus &&
+          (point || !fix || fix.accuracy <= coarse) && (
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                if (point) create(point);
+                else if (fix) create({ lat: fix.lat, lng: fix.lng });
+                else gps(true);
+              }}
+            >
+              <UserRoundPlus size={18} />
+              {point || fix ? "Thêm khách tại đây" : "Thêm tại GPS"}
+            </Button>
+          )}
+        {fix && fix.accuracy <= coarse && pick && !atlas && (
           <Button
             type="button"
             onClick={() => pick({ lat: fix.lat, lng: fix.lng })}
@@ -406,6 +417,15 @@ export function CustomerMap({
           </Button>
         )}
       </div>
+      {fix && fix.accuracy > coarse && (
+        <p
+          role="alert"
+          className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-950"
+        >
+          Sai số lớn. Bật vị trí chính xác, thử lại ngoài trời hoặc chạm đúng
+          nhà trên bản đồ để đặt ghim.
+        </p>
+      )}
       {fix && (
         <p role="status">
           Vị trí máy · {fix.lat}, {fix.lng} · ±{fix.accuracy} m · Chỉ hiện 60

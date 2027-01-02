@@ -852,6 +852,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/advice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Advisor_advise"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/social-accounts/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Profiles_readiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/social-accounts": {
         parameters: {
             query?: never;
@@ -1677,6 +1709,24 @@ export interface components {
         Batch: {
             deviceId: string;
             operations: components["schemas"]["Mutation"][];
+        };
+        AdviceInput: {
+            /** @enum {string} */
+            situation: "DEVICES" | "COVERAGE" | "SECURITY" | "FAMILY";
+            /** @enum {string} */
+            mode: "PACKAGE" | "CALL" | "PRICE" | "MESSAGE";
+            offerId?: string;
+        };
+        ChannelStatus: {
+            /** @enum {string} */
+            platform: "FACEBOOK" | "FACEBOOK_GROUP" | "FACEBOOK_PAGE" | "INSTAGRAM" | "ZALO" | "ZALO_OA" | "TIKTOK";
+            /** @enum {string} */
+            eligibility: "MANUAL_ONLY" | "NOT_VERIFIED";
+            requirement: string;
+            connected: boolean;
+            background: boolean;
+            publishingApi: boolean;
+            messagingApi: boolean;
         };
         Account: {
             postingLimit: number;
@@ -3492,6 +3542,46 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    Advisor_advise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdviceInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    Profiles_readiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelStatus"][];
+                };
             };
         };
     };

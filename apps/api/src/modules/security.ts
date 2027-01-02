@@ -48,6 +48,7 @@ export class SecurityGuard implements CanActivate {
   ) {}
   private windowStart = Date.now();
   private count = 0;
+  private probes = 0;
   private logins = 0;
   private submissions = 0;
   async canActivate(ctx: ExecutionContext) {
@@ -56,10 +57,14 @@ export class SecurityGuard implements CanActivate {
     if (Date.now() - this.windowStart >= 60000) {
       this.windowStart = Date.now();
       this.count = 0;
+      this.probes = 0;
       this.logins = 0;
       this.submissions = 0;
     }
-    if (++this.count > 240) throw new HttpException("rate", 429);
+    // Keep Render's probes independent from the owner's API request budget.
+    const probe = this.reflector.get<boolean>("probe", ctx.getClass());
+    if ((probe ? ++this.probes : ++this.count) > 240)
+      throw new HttpException("rate", 429);
     if (!this.reflector.get<boolean>("public", ctx.getHandler())) {
       const raw = cookies[SESSION];
       if (!raw) throw new UnauthorizedException();

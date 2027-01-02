@@ -1,0 +1,109 @@
+.coach,
+.trip,
+.trip-stop {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.coach-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  min-width: 0;
+}
+.coach-grid button,
+.trip-stop button,
+.trip-check,
+.trip-overview small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 780;
+}
+.coach-grid button,
+.trip-stop button,
+.trip-check,
+.trip-stop input {
+  min-height: 46px;
+  padding: 8px 10px;
+  border-radius: 18px;
+  background: var(--frost);
+  color: var(--navy-950);
+  border: 1px solid var(--boundary);
+}
+.coach-grid button[aria-pressed="true"],
+.trip-check:has(:checked) {
+  color: var(--blue-700);
+  border-color: var(--blue-600);
+  background: #e2ecff;
+}
+.coach-source {
+  font-weight: 750;
+  color: var(--blue-700);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+.coach textarea {
+  min-height: 220px;
+  line-height: 1.55;
+}
+.trip {
+  margin-block: 12px;
+}
+.trip-overview {
+  display: grid;
+  gap: 6px;
+  border-radius: 22px;
+  padding: 16px;
+  background: linear-gradient(115deg, #112d6b, #1256c2);
+  color: white;
+}
+.sales .trip-overview small,
+.trip-overview span {
+  font-size: 13px;
+  color: #e2f5ff;
+}
+.trip-overview strong {
+  font-size: 28px;
+  font-weight: 850;
+}
+.trip-stop {
+  border-bottom: 1px solid var(--boundary);
+  padding-bottom: 12px;
+  gap: 6px;
+}
+.trip-stop > button {
+  flex-direction: column;
+  align-items: start;
+  text-align: left;
+}
+.trip-stop > div {
+  display: flex;
+  gap: 6px;
+}
+.trip-stop input {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+}
+.trip-stop div button {
+  width: 46px;
+  justify-content: center;
+}
+.trip-stop button:disabled {
+  opacity: 0.4;
+}
+.trip-check input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--blue-600);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .coach-grid button,
+  .trip-check {
+    transition:
+      background 0.18s ease,
+      border-color 0.18s ease;
+  }
+}

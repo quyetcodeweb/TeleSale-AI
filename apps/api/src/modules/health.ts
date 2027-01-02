@@ -1,5 +1,6 @@
 import {
   Controller,
+  SetMetadata,
   Get,
   Module,
   ServiceUnavailableException,
@@ -10,6 +11,7 @@ import { Public } from "./security.js";
 export class Health {
   @ApiProperty({ enum: ["ok"] }) status!: "ok";
 }
+@SetMetadata("probe", true)
 @Controller()
 class HealthController {
   constructor(private readonly db: Database) {}

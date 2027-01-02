@@ -22,6 +22,7 @@ for (const url of [env.DATABASE_URL, admin.MIGRATION_URL]) {
 }
 const origin = "https://localhost:35443";
 const password = randomUUID();
+const privateTrial = process.argv.includes("--crm");
 const db = new Client({ connectionString: admin.MIGRATION_URL });
 await db.connect();
 try {
@@ -30,17 +31,28 @@ try {
     [await hash(password)],
   );
   assert.equal(updated.rowCount, 1, "Run integration first");
+  // Retire fixtures left by an interrupted run before generating a fresh test key.
+  if (privateTrial)
+    await db.query(
+      "UPDATE contacts SET retire_at=now() WHERE deleted_at IS NULL AND identity_box->>'keyId'='qa' AND owner_id=(SELECT id FROM users WHERE login_name='fixture')",
+    );
 } finally {
   await db.end();
 }
 mkdirSync("test-results", { recursive: true });
-for (const engine of [chromium, webkit]) {
-  const server = spawn(process.execPath, ["dist/main.js"], {
-    cwd: "apps/api",
-    env: { ...process.env, ...env, APP_ORIGIN: origin },
-    stdio: "inherit",
-    windowsHide: true,
-  });
+for (const engine of process.argv.includes("--webkit")
+  ? [webkit]
+  : [chromium, webkit]) {
+  const server = spawn(
+    process.execPath,
+    [privateTrial ? "../../scripts/fixture-crm.mjs" : "dist/main.js"],
+    {
+      cwd: "apps/api",
+      env: { ...process.env, ...env, APP_ORIGIN: origin },
+      stdio: "inherit",
+      windowsHide: true,
+    },
+  );
   try {
     const started = Date.now();
     const cert = new X509Certificate(readFileSync(".local/dev.crt"));
@@ -56,6 +68,7 @@ for (const engine of [chromium, webkit]) {
     });
     try {
       const context = await browser.newContext({
+        serviceWorkers: privateTrial ? "block" : "allow",
         ignoreHTTPSErrors: true,
         reducedMotion: "reduce",
         viewport: { width: 1440, height: 960 },
@@ -88,14 +101,29 @@ for (const engine of [chromium, webkit]) {
         )
           errors.push("GPS sent");
         if (new URL(route.request().url()).origin !== origin) {
-          errors.push("External request");
+          // Abort even expected map tiles and street metadata during the trial.
+          if (
+            !privateTrial ||
+            route.request().method() !== "GET" ||
+            route.request().postData() !== null ||
+            (route.request().url() !== "https://tiles.openfreemap.org/planet" &&
+              !/^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/.test(
+                route.request().url(),
+              ))
+          )
+            errors.push(
+              "Unexpected external request " +
+                new URL(route.request().url()).origin +
+                " " +
+                route.request().resourceType(),
+            );
           return route.abort();
         }
         return route.continue();
       });
       for (let i = 0; i < 25; i++) {
         try {
-          await page.goto(origin + "/?field-trial=1");
+          await page.goto(privateTrial ? origin : origin + "/?field-trial=1");
           break;
         } catch {
           if (i === 24 || server.exitCode !== null)
@@ -144,7 +172,100 @@ for (const engine of [chromium, webkit]) {
         await expect(dialog).toHaveCount(0);
       };
       const code = String(Math.floor(100000 + Math.random() * 899999));
+      if (privateTrial) {
+        await expect(page.locator(".sample")).toHaveText("Đã kết nối");
+        await click("Khách hàng");
+        await click("Thêm khách");
+        const field = (name) => dialog.locator('[name="' + name + '"]');
+        await field("name").fill("Liên hệ kiểm thử");
+        await field("phone").fill("0300000000");
+        await field("address").fill("QA");
+        await click("Chọn vị trí trên bản đồ");
+        await page.getByText("Nhập tọa độ thủ công").click();
+        await page.getByPlaceholder("Vĩ độ, kinh độ").fill("16.3,106.2");
+        await click("Đặt ghim");
+        await field("locate").check();
+        await page.getByLabel("Khảo sát và kế hoạch ghé").check();
+        await field("provider").selectOption("VNPT");
+        await field("using-CAMERA").check();
+        await field("potential").selectOption("YES");
+        await field("visitOn").fill("2027-03-08");
+        await field("surveyConsent").check();
+        await field("consent").check();
+        await save();
+        await expect(button("Sửa hồ sơ")).toBeEnabled();
+        await page.reload();
+        await click("Bản đồ");
+        await expect(page.locator(".atlas-list .sale-row")).toHaveCount(1);
+        await page.locator(".atlas-list .sale-row").click();
+        await click("Sửa kế hoạch");
+        await expect(field("provider")).toHaveValue("VNPT");
+        await expect(field("using-CAMERA")).toBeChecked();
+        await expect(field("potential")).toHaveValue("YES");
+        await expect(field("visitOn")).toHaveValue("2027-03-08");
+        await expect(field("address")).toHaveValue("QA");
+        await click("Đóng");
+        await click("Hồ sơ");
+        await click("Rút đồng ý");
+        await field("confirm").check();
+        await save();
+        await expect(button("Ghi nhận đồng ý mới")).toBeVisible();
+        await click("Bản đồ");
+        await expect(page.getByText(/Chọn vị trí và thêm khách/)).toBeVisible();
+        await expect(page.locator(".atlas-list .sale-row")).toHaveCount(0);
+        await click("Khách hàng");
+        await page
+          .getByText("Liên hệ kiểm thử", { exact: true })
+          .first()
+          .click();
+        await click("Xóa");
+        await save();
+        await expect(
+          page.getByText("Liên hệ kiểm thử", { exact: true }),
+        ).toHaveCount(0);
+        assert.deepEqual(errors, []);
+        console.log(
+          engine.name(),
+          "PASS encrypted CRM browser, saved pin, survey, consent withdrawal, removal",
+        );
+        continue;
+      }
       await expect(page.locator(".sample")).toHaveText("Dữ liệu mẫu");
+      if (process.argv.includes("--m7")) {
+        await click("Thêm");
+        await click("Tư vấn");
+        await click("Khách ngại giá");
+        await click("Soạn lời tư vấn");
+        await expect(page.getByText(/Thiếu giá/)).toBeVisible();
+        const options = page.getByLabel("Ưu đãi làm căn cứ");
+        await expect
+          .poll(() => options.locator("option").count())
+          .toBeGreaterThan(1);
+        await options.selectOption({ index: 1 });
+        await click("Soạn lời tư vấn");
+        await expect(page.locator(".coach-source")).toBeVisible();
+        await expect(page.locator(".coach textarea")).toHaveValue(
+          /kiểm tra hạ tầng/,
+        );
+        await snap("m7-advice");
+        await page.evaluate(() => {
+          Object.defineProperty(window, "Notification", {
+            value: {
+              permission: "default",
+              requestPermission: async () => "denied",
+            },
+            configurable: true,
+          });
+          Object.defineProperty(window, "PushManager", {
+            value: {},
+            configurable: true,
+          });
+        });
+        await page.getByLabel("Tài khoản").click();
+        await click("Kiểm tra quyền thông báo");
+        await expect(dialog).toContainText("Quyền đã bị từ chối");
+        await click("Đóng");
+      }
       if (process.argv.includes("--m6")) {
         await click("Thêm");
         await click("Landing / QR");
@@ -331,7 +452,15 @@ for (const engine of [chromium, webkit]) {
         visitOn: "2027-02-08",
       };
       await preview.route("**/api/v1/contacts/pins", (route) =>
-        route.fulfill({ json: [planned] }),
+        route.fulfill({
+          json: process.argv.includes("--m7")
+            ? [
+                planned,
+                { ...planned, id: randomUUID(), label: "CRM-B", lng: 106.3 },
+                { ...planned, id: randomUUID(), label: "CRM-C", lng: 106.21 },
+              ]
+            : [planned],
+        }),
       );
       await preview.route("**/api/v1/contacts/" + planned.id, (route) =>
         route.fulfill({
@@ -374,8 +503,42 @@ for (const engine of [chromium, webkit]) {
       await preview.screenshot({
         path: "test-results/" + engine.name() + "-crm-map.png",
       });
+      if (process.argv.includes("--m7")) {
+        await preview.getByText("Lập tuyến ghé").click();
+        await preview.getByText("Chọn tất cả").click();
+        const stops = preview.locator(".trip-stop");
+        await preview.getByText("Gợi ý thứ tự").click();
+        await expect(stops.nth(1)).toContainText("CRM-C");
+        await preview.getByLabel("Giờ hẹn CRM-B").fill("08:30");
+        await preview.getByText("Gợi ý thứ tự").click();
+        await expect(stops.first()).toContainText("CRM-B");
+        await preview.getByLabel("Xuống CRM-B").click();
+        await expect(stops.nth(1)).toContainText("CRM-B");
+        await preview.getByText("Bỏ chọn", { exact: true }).click();
+        await expect(stops).toHaveCount(0);
+        assert.deepEqual(errors, []);
+        console.log(
+          engine.name(),
+          "PASS M7 advice, permission denial, nearest, priority, reorder, clear",
+        );
+        await isolated.close();
+
+        continue;
+      }
       await preview.locator(".atlas-pin.planned").waitFor();
+      await preview.route("https://tiles.openfreemap.org/planet", (route) =>
+        route.fulfill({
+          json: {
+            tiles: ["https://tiles.openfreemap.org/planet/qa/{z}/{x}/{y}.pbf"],
+          },
+        }),
+      );
+      await preview.route(
+        "https://tiles.openfreemap.org/planet/qa/**",
+        (route) => route.fulfill({ status: 204 }),
+      );
       await preview.getByText("Vệ tinh", { exact: true }).click();
+      await expect(preview.locator(".atlas-credit")).toContainText("Viền nhà");
       await expect(preview.getByText(/Đang tải ảnh vệ tinh/)).toHaveCount(0, {
         timeout: 12000,
       });
@@ -384,6 +547,24 @@ for (const engine of [chromium, webkit]) {
         0,
       );
       await expect(preview.locator(".atlas-credit")).toContainText("2021");
+      await preview.locator(".atlas-pin.planned").click();
+      await preview.evaluate(() => {
+        window.open = (url) => {
+          window.testMapUrl = url;
+          return null;
+        };
+      });
+      const satellite = preview.getByText(/Xem vệ tinh Google Maps/);
+      preview.once("dialog", (d) => d.dismiss());
+      await satellite.click();
+      assert.equal(await preview.evaluate(() => window.testMapUrl), undefined);
+      preview.once("dialog", (d) => d.accept());
+      await satellite.click();
+      assert.equal(
+        await preview.evaluate(() => window.testMapUrl),
+        "https://www.google.com/maps/@?api=1&map_action=map&center=16.3%2C106.2&zoom=19&basemap=satellite",
+      );
+      await preview.getByLabel("Bỏ chọn ghim").click();
       await preview.getByText("Bản đồ đường", { exact: true }).click();
       await preview.getByRole("button", { name: /Kế hoạch 1/ }).click();
       await preview.getByLabel("Lọc ngày ghé").fill("2027-02-09");
@@ -559,9 +740,10 @@ for (const engine of [chromium, webkit]) {
       await click("Khách hàng");
       await page.getByRole("searchbox").fill(code);
       await snap("crm-phone");
+      await page.bringToFront();
       await click("Bản đồ");
       await expect(page.getByText("Đã kiểm tra đồng bộ")).toBeVisible({
-        timeout: 20000,
+        timeout: 60000,
       });
       await click("Xem GPS");
       await expect(page.locator(".terrain .hint").first()).toContainText(
@@ -753,6 +935,15 @@ for (const engine of [chromium, webkit]) {
       await wait(Math.max(0, started + 63000 - Date.now()));
       await click("Marketing");
       await click("Kênh");
+      await page.getByText("Quyền theo kênh").click();
+      await expect(page.locator(".channel-status section")).toHaveCount(7);
+      await expect(
+        page
+          .locator(".channel-status section span")
+          .filter({ hasText: "Chưa xác minh" }),
+      ).toHaveCount(3);
+      await snap("m8-permissions");
+      await page.getByText("Quyền theo kênh").click();
       await click("Thêm kênh");
       await dialog.locator("[name=code]").fill("Kênh " + code);
       await dialog

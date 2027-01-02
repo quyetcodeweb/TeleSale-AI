@@ -106,3 +106,20 @@ test("health, ready without DB and OpenAPI", async (t) => {
     JSON.parse(await readFile("../../packages/contracts/openapi.json", "utf8")),
   );
 });
+test("application traffic cannot exhaust readiness checks", async (t) => {
+  Object.assign(process.env, {
+    APP_ORIGIN: "https://localhost:3443",
+    DATABASE_URL: "postgresql://ts_app@localhost:1/ts_test",
+    TLS_KEY: "unused",
+    TLS_CERT: "unused",
+  });
+  const app = await createApp();
+  await app.init();
+  t.after(() => app.close());
+  t.mock.method(app.get(Database), "checkReady", async () => {});
+  const api = request(app.getHttpServer());
+  for (let i = 0; i < 240; i++) await api.get("/api/v1/auth/me").expect(401);
+  await api.get("/api/v1/auth/me").expect(429);
+  await api.get("/api/v1/ready").expect(200, { status: "ok" });
+  await api.get("/api/v1/health").expect(200, { status: "ok" });
+});

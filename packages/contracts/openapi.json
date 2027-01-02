@@ -2831,6 +2831,64 @@
         ]
       }
     },
+    "/api/v1/ai/advice": {
+      "post": {
+        "operationId": "Advisor_advise",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdviceInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Advisor"
+        ]
+      }
+    },
+    "/api/v1/social-accounts/readiness": {
+      "get": {
+        "operationId": "Profiles_readiness",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChannelStatus"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Profiles"
+        ]
+      }
+    },
     "/api/v1/social-accounts": {
       "get": {
         "operationId": "Profiles_accounts",
@@ -5570,6 +5628,84 @@
         "required": [
           "deviceId",
           "operations"
+        ]
+      },
+      "AdviceInput": {
+        "type": "object",
+        "properties": {
+          "situation": {
+            "type": "string",
+            "enum": [
+              "DEVICES",
+              "COVERAGE",
+              "SECURITY",
+              "FAMILY"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "PACKAGE",
+              "CALL",
+              "PRICE",
+              "MESSAGE"
+            ]
+          },
+          "offerId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "situation",
+          "mode"
+        ]
+      },
+      "ChannelStatus": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string",
+            "enum": [
+              "FACEBOOK",
+              "FACEBOOK_GROUP",
+              "FACEBOOK_PAGE",
+              "INSTAGRAM",
+              "ZALO",
+              "ZALO_OA",
+              "TIKTOK"
+            ]
+          },
+          "eligibility": {
+            "type": "string",
+            "enum": [
+              "MANUAL_ONLY",
+              "NOT_VERIFIED"
+            ]
+          },
+          "requirement": {
+            "type": "string"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "background": {
+            "type": "boolean"
+          },
+          "publishingApi": {
+            "type": "boolean"
+          },
+          "messagingApi": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "platform",
+          "eligibility",
+          "requirement",
+          "connected",
+          "background",
+          "publishingApi",
+          "messagingApi"
         ]
       },
       "Account": {

@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "next build --webpack && node copy-map-worker.mjs",
+    "test": "node --test test/route.test.mjs test/position.test.mjs",
     "typecheck": "tsc --noEmit",
     "dev": "next dev --webpack"
   },

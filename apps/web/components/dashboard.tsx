@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Headphones,
   LayoutDashboard,
   Map,
   UsersRound,
@@ -26,6 +27,7 @@ import {
   Plus,
   ArrowRight,
 } from "lucide-react";
+import { Advice, PushCheck } from "./advice";
 import { Brand, Dialog } from "./common";
 import { Button } from "./ui/button";
 import { ApiFailure, dashboard, feedback, signOut } from "@/lib/api";
@@ -46,6 +48,7 @@ const nav = [
   { title: "Khách hàng", icon: UsersRound },
   { title: "Marketing", icon: Megaphone },
   { title: "Thêm", icon: Ellipsis },
+  { title: "Tư vấn", icon: Headphones },
   { title: "Hộp thư", icon: MessagesSquare },
   { title: "Kho kiến thức", icon: BookOpen },
   { title: "KPI", icon: ChartNoAxesCombined },
@@ -69,6 +72,7 @@ export function Dashboard({ fieldTrial }: { fieldTrial: boolean }) {
         "Landing / QR",
         "Bản đồ",
         "Marketing",
+        "Tư vấn",
         "Hộp thư",
       ].includes(title)
     ) {
@@ -164,7 +168,13 @@ export function Dashboard({ fieldTrial }: { fieldTrial: boolean }) {
       aria-current={
         title === screen ||
         (title === "Thêm" &&
-          ["Kho kiến thức", "KPI", "Hộp thư", "Landing / QR"].includes(screen))
+          [
+            "Kho kiến thức",
+            "KPI",
+            "Tư vấn",
+            "Hộp thư",
+            "Landing / QR",
+          ].includes(screen))
           ? "page"
           : undefined
       }
@@ -249,7 +259,15 @@ export function Dashboard({ fieldTrial }: { fieldTrial: boolean }) {
         ) : screen === "Marketing" ? (
           <Marketing />
         ) : screen === "Hộp thư" ? (
-          <Inbox />
+          <>
+            <Button variant="soft" onClick={() => navigate("Tư vấn")}>
+              <Headphones size={17} />
+              Soạn tư vấn
+            </Button>
+            <Inbox />
+          </>
+        ) : screen === "Tư vấn" ? (
+          <Advice />
         ) : screen === "Kho kiến thức" ? (
           <Catalog />
         ) : screen === "Landing / QR" ? (
@@ -471,6 +489,7 @@ export function Dashboard({ fieldTrial }: { fieldTrial: boolean }) {
               ) : (
                 <p role="status">Đang kiểm tra chế độ lưu hồ sơ…</p>
               )}
+              <PushCheck />
               {exit}
             </>
           ) : sheet === "Thêm" ? (

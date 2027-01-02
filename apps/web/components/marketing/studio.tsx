@@ -18,6 +18,7 @@ import { write, feedback } from "@/lib/api";
 import { useSave, stamp, localTime, useCustomers } from "@/lib/sales";
 import { platforms, states, download, notes, useStudio } from "@/lib/marketing";
 import { StudioSheet, type Sheet } from "./forms";
+import { ChannelStatus } from "./channel-status";
 import { Review } from "./review";
 const tabs = ["Bài viết", "Lịch", "Kênh", "Chiến dịch", "Ảnh"];
 export function Marketing() {
@@ -172,6 +173,7 @@ export function Marketing() {
               </Button>
             </div>
             <p>Không liên kết OAuth hoặc đọc dữ liệu mạng xã hội.</p>
+            <ChannelStatus />
             {data.accounts.map((a) => (
               <div className="studio-line" key={a.id}>
                 <button
